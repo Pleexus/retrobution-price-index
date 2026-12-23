@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environment (created by setup.ps1)
+.venv/
+
+# Runtime data (SQLite cache, downloaded workbook, logs)
+data/
+
+# Screenshots / temp probes
+*.png
+_probe*.py
+_regress*.py
+_colors.py
+_name.py
+_green.py

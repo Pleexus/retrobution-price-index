@@ -1,0 +1,115 @@
+# FusionFall Retrobution Inventory Explorer
+
+A modern dark-themed Windows desktop app for browsing the
+**FusionFall Retrobution Community Price Guide** Google Spreadsheet:
+1,300+ items with embedded spreadsheet thumbnails, prices, trends, demand,
+locations and full source references.
+
+![stack](https://img.shields.io/badge/Python-3.11%2B-blue) ![qt](https://img.shields.io/badge/PySide6-6.x-green)
+
+---
+
+## Quick start
+
+```powershell
+cd FusionFallInventoryExplorer
+.\setup.ps1     # creates .venv and installs dependencies (nothing global)
+.\run.ps1       # launches the application
+```
+
+`setup.ps1` creates the virtual environment with `py -m venv .venv`
+(falling back to `py -3.13` / `py -3.12` / `python` if needed) and installs
+`requirements.txt` into it. `run.ps1` starts `app\main.py` with the venv's
+interpreter.
+
+## Data source
+
+- Spreadsheet: *FusionFall Retrobution Community Price Guide*
+  (`15ObDHwLa7rrd0b54RLJCJEsEIEtUHnEjtqV3kQBUCu4`), publicly readable.
+- The app downloads the **XLSX export** (`/export?format=xlsx`) — a single
+  request that contains every worksheet *and* the cell-embedded item images
+  (CSV/HTML exports lose the images).
+- Inventory sheets parsed: **Base-Game Items, Racing Items, Event Items,
+  World Boss Items, Code Items, Most Valued Items** (~1,390 raw rows,
+  ~1,387 unique items after de-duplication).
+- The *ALL Sets Together* sheet is an aggregate of the others and is excluded
+  by default (`INCLUDE_AGGREGATE_SHEETS` in `app/config.py`). *Information*
+  and *Change Log* are not inventories and are skipped.
+- The downloaded workbook is cached to `data/source_workbook.xlsx`; if Google
+  is unreachable the app falls back to the cached copy (offline mode) and the
+  status bar reports which source was used.
+
+### How the data is normalized
+
+- Each sheet repeats 6-column groups: `Image | Name (Lvl) | Price | Trend |
+  Demand | Location(s)`. Both headered sheets (Base-Game, Event, World Boss,
+  Code, Most Valued) and header-less sheets (Racing Items) are auto-detected.
+- Item level and rarity are embedded in the name cell
+  (e.g. `Cannonbolt Armor\n(Lvl 34)\nUltra Rare`) and parsed into separate
+  fields; the original text is preserved in the item's `raw` fields.
+- Community price strings (`5k`, `1.5m+`, `450k+`, `N/A`, `TBD`, `?`) are
+  normalized to a numeric `price_value` where possible, with the original
+  string kept in `price_raw`.
+- Section banners ("The 7 Legendary Sets", crate names on Racing Items,
+  holiday sections) become the `section` field of the items beneath them.
+- Every item gets a stable 16-hex id derived from its source position and a
+  content hash, so **favorites survive syncs** and re-syncs only touch what
+  actually changed.
+
+## Features
+
+- **Dashboard stats** — total items, categories, unique rarities, last sync
+  time, source status (online / cached).
+- **Live search** — matches name, id, description, price, trend, demand and
+  location across all attributes; case-insensitive, partial, debounced while
+  typing; combines with all filters.
+- **Dynamic filters** — Rarity, Trend, Demand and Price-range filters are
+  generated from the actual data, plus category navigation with per-category
+  counts and a Favorites view.
+- **Sorting** — name, level, price, rarity (community rarity ordering) and
+  category, ascending or descending.
+- **Grid / List toggle**, item cards with spreadsheet thumbnails (placeholder
+  when an item has no image), click for a full detail panel with every source
+  attribute, the source cell reference (`Sheet!Cell`) and copy-name / copy-id
+  buttons.
+- **Refresh Inventory** — background sync with retries; reports new / updated /
+  removed counts; keeps working offline from cache.
+- **CSV export** of the current filtered view, persistent window/filter
+  preferences (QSettings), and a **light/dark theme toggle**.
+
+## Project layout
+
+```
+FusionFallInventoryExplorer/
+├── app/
+│   ├── main.py            # entry point
+│   ├── config.py          # paths, spreadsheet id, HTTP settings, logging
+│   ├── scraper.py         # XLSX download with retries + offline cache
+│   ├── data_processor.py  # layout detection, parsing, normalization, dedupe
+│   ├── database.py        # SQLite cache (items, favorites, sync metadata)
+│   ├── filters.py         # search / filtering / sorting / facets
+│   └── ui/                # PySide6 dark-dashboard UI components
+├── tests/                 # pytest suite (parsing, filters, DB, scraper)
+├── data/                  # SQLite DB + cached workbook (created on run)
+├── requirements.txt
+├── setup.ps1
+└── run.ps1
+```
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+The suite covers name/level/rarity parsing, price normalization, layout
+detection (headered and header-less), de-duplication, search, filters,
+sorting, database CRUD/sync-diffing, and an integration test that parses the
+real spreadsheet export.
+
+## Troubleshooting
+
+- **Sync fails / offline**: the app automatically uses `data/source_workbook.xlsx`;
+  the status bar shows `cached (offline)`. Details in `data/inventory_explorer.log`.
+- **Reset everything**: delete `data/inventory.db*` (favorites included) and
+  refresh.
