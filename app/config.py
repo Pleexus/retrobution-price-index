@@ -18,6 +18,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "inventory.db"
 CACHE_XLSX_PATH = DATA_DIR / "source_workbook.xlsx"
 LOG_PATH = DATA_DIR / "inventory_explorer.log"
+APP_ICON_PATH = ASSETS_DIR / "retrobution_price_index_taros.ico"
 
 for _d in (ASSETS_DIR, DATA_DIR):
     _d.mkdir(parents=True, exist_ok=True)

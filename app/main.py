@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from PySide6.QtGui import QIcon  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import config  # noqa: E402
@@ -21,6 +22,8 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(config.APP_SETTINGS_NAME)
     app.setOrganizationName(config.ORG_NAME)
+    if config.APP_ICON_PATH.exists():
+        app.setWindowIcon(QIcon(str(config.APP_ICON_PATH)))
     app.setStyle("Fusion")  # consistent base across Windows themes
     font = app.font()
     font.setFamily("Segoe UI")

@@ -10,8 +10,9 @@ __pycache__/
 # Runtime data (SQLite cache, downloaded workbook, logs)
 data/
 
-# Screenshots / temp probes
-*.png
+# Screenshots / temp probes (root only; assets keeps its images)
+/*.png
+!assets/*.png
 _probe*.py
 _regress*.py
 _colors.py
