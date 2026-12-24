@@ -12,13 +12,15 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
-# When frozen (PyInstaller), store runtime data next to the executable
-# instead of inside the bundle's _internal folder.
+# When frozen (PyInstaller), runtime data lives next to the executable, while
+# bundled assets are read from the PyInstaller extraction folder (_MEIPASS).
 if getattr(sys, "frozen", False):
     PROJECT_ROOT = Path(sys.executable).resolve().parent
+    _BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", str(PROJECT_ROOT)))
 else:
     PROJECT_ROOT = Path(__file__).resolve().parent.parent
-ASSETS_DIR = PROJECT_ROOT / "assets"
+    _BUNDLE_DIR = PROJECT_ROOT
+ASSETS_DIR = _BUNDLE_DIR / "assets"
 DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "inventory.db"
 CACHE_XLSX_PATH = DATA_DIR / "source_workbook.xlsx"
