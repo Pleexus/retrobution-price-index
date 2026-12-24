@@ -18,3 +18,7 @@ _regress*.py
 _colors.py
 _name.py
 _green.py_fav.py
+dist/
+build/
+*.zip
+Retrobution Price Index.spec
