@@ -158,7 +158,10 @@ class ItemDetailsPanel(QFrame):
                 break
             widget = layout_item.widget()
             if widget is not None:
-                widget.setParent(None)
+                # Delete without reparenting: setParent(None) turns the
+                # widget into a temporary top-level window on Windows, which
+                # flashes on screen as a stray "popup" when toggling
+                # favorites. deleteLater() on a child widget is sufficient.
                 widget.deleteLater()
 
         row = 0
