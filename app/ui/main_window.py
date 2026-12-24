@@ -161,6 +161,8 @@ class MainWindow(QMainWindow):
         self.help_btn = QPushButton("?")
         self.help_btn.setToolTip("Credits & about")
         self.help_btn.setFixedWidth(32)
+        self.help_btn.setStyleSheet(
+            "font-weight: 700; font-size: 15px;")
         self.help_btn.clicked.connect(self._show_credits)
         header_layout.addWidget(self.help_btn)
 
@@ -502,7 +504,7 @@ class MainWindow(QMainWindow):
             "<p style='margin-top:0;'>FusionFall Retrobution community "
             "price guide, synced from the public spreadsheet.</p>"
             "<p><b>Maintainers:</b><br>"
-            "Captain&nbsp;Wise<br>Jman<br>Ace&nbsp;Agent<br>Abyys</p>"
+            "Captain&nbsp;Wise<br>Jman<br>AgentAbyys</p>"
             "<p><b>Developer:</b> Dead&nbsp;Pixel &mdash; "
             "<a href='https://github.com/Pleexus'>github.com/Pleexus</a></p>"
         )
