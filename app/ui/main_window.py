@@ -160,9 +160,12 @@ class MainWindow(QMainWindow):
 
         self.help_btn = QPushButton("?")
         self.help_btn.setToolTip("Credits & about")
-        self.help_btn.setFixedWidth(32)
-        self.help_btn.setStyleSheet(
-            "font-weight: 700; font-size: 15px;")
+        self.help_btn.setFixedWidth(36)
+        # Regular weight but larger: a plain bold 15px "?" rendered as a
+        # smudge at small sizes, so use a bigger, clearly-formed glyph.
+        help_font = self.help_btn.font()
+        help_font.setPointSize(13)
+        self.help_btn.setFont(help_font)
         self.help_btn.clicked.connect(self._show_credits)
         header_layout.addWidget(self.help_btn)
 
