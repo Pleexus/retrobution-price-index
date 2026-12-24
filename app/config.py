@@ -62,8 +62,8 @@ AGGREGATE_SHEETS = {"ALL Sets Together"}
 INCLUDE_AGGREGATE_SHEETS = False
 
 USER_AGENT = (
-    "FusionFallInventoryExplorer/1.0 "
-    "(+https://github.com/local/fusionfall-inventory-explorer)"
+    "RetrobutionPriceIndex/1.0 "
+    "(+https://github.com/Pleexus/retrobution-price-index)"
 )
 
 # Network settings

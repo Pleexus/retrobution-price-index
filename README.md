@@ -1,4 +1,6 @@
-# FusionFall Retrobution Inventory Explorer
+# RETROBUTION PRICE INDEX
+
+> FusionFall Retrobution — community price guide for notable items.
 
 A modern dark-themed Windows desktop app for browsing the
 **FusionFall Retrobution Community Price Guide** Google Spreadsheet:
@@ -12,7 +14,7 @@ locations and full source references.
 ## Quick start
 
 ```powershell
-cd FusionFallInventoryExplorer
+cd retrobution-price-index
 .\setup.ps1     # creates .venv and installs dependencies (nothing global)
 .\run.ps1       # launches the application
 ```
@@ -80,7 +82,7 @@ interpreter.
 ## Project layout
 
 ```
-FusionFallInventoryExplorer/
+retrobution-price-index/
 ├── app/
 │   ├── main.py            # entry point
 │   ├── config.py          # paths, spreadsheet id, HTTP settings, logging
