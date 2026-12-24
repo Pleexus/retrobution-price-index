@@ -118,7 +118,7 @@ class MainWindow(QMainWindow):
         title_box.setSpacing(0)
         title = QLabel(__app_name__)
         title.setObjectName("appTitle")
-        subtitle = QLabel("FUSIONFALL RETROBUTION \u00b7 Community Price Guide for Notable Items \u00b7 Synced from Google Sheets")
+        subtitle = QLabel("FUSIONFALL RETROBUTION \u00b7 Community Price Guide for Notable Items")
         subtitle.setObjectName("appSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
