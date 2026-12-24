@@ -176,7 +176,7 @@ class ItemCard(QFrame):
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(
             f"{item.get('name', '')}\n{item.get('category', '')}"
-            f" — click for details"
+            f" - click for details"
         )
 
         root = QVBoxLayout(self)
@@ -218,7 +218,7 @@ class ItemCard(QFrame):
         root.addLayout(badges)
 
         meta = QHBoxLayout()
-        price = QLabel(str(item.get("price_raw") or "—"))
+        price = QLabel(str(item.get("price_raw") or "-"))
         price.setObjectName("itemPrice")
         meta.addWidget(price)
         meta.addStretch(1)
@@ -295,7 +295,7 @@ class ItemRowCard(QFrame):
         if item.get("level") is not None:
             root.addWidget(_badge(f"Lvl {item['level']}", theme.DARK["accent2"]))
 
-        price = QLabel(str(item.get("price_raw") or "—"))
+        price = QLabel(str(item.get("price_raw") or "-"))
         price.setObjectName("itemPrice")
         price.setFixedWidth(80)
         price.setAlignment(Qt.AlignRight | Qt.AlignVCenter)

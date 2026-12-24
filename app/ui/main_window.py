@@ -188,7 +188,7 @@ class MainWindow(QMainWindow):
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(14, 8, 14, 8)
             card_layout.setSpacing(2)
-            value = QLabel("—")
+            value = QLabel("-")
             value.setObjectName("statValue")
             cap = QLabel(caption)
             cap.setObjectName("statCaption")
@@ -435,13 +435,13 @@ class MainWindow(QMainWindow):
     def _on_sync_failed(self, message: str) -> None:
         self.refresh_btn.setEnabled(True)
         self.refresh_btn.setText("⟳ Refresh Inventory")
-        self.status_label.setText("Sync failed — showing cached data.")
+        self.status_label.setText("Sync failed - showing cached data.")
         self._stat_widgets["status"][0].setText("offline (cached)")
         self._apply_stat_colors()
         self._load_from_db()
         if self._all_items:
             self.status_label.setText(
-                "Sync failed — showing previously cached inventory.")
+                "Sync failed - showing previously cached inventory.")
         else:
             QMessageBox.warning(
                 self, "Sync failed",
@@ -500,7 +500,7 @@ class MainWindow(QMainWindow):
         """Show the source-maintainer and developer credits dialog."""
         box = QMessageBox(self)
         box.setObjectName("creditsDialog")
-        box.setWindowTitle("Credits — RETROBUTION PRICE INDEX")
+        box.setWindowTitle("Credits - RETROBUTION PRICE INDEX")
         box.setTextFormat(Qt.RichText)
         box.setText(
             "<h3 style='margin-bottom:4px;'>RETROBUTION PRICE INDEX</h3>"
@@ -508,7 +508,7 @@ class MainWindow(QMainWindow):
             "price guide, synced from the public spreadsheet.</p>"
             "<p><b>Maintainers:</b><br>"
             "Captain&nbsp;Wise<br>Jman<br>AgentAbyys</p>"
-            "<p><b>Developer:</b> Dead&nbsp;Pixel &mdash; "
+            "<p><b>Developer:</b> Dead&nbsp;Pixel - "
             "<a href='https://github.com/Pleexus'>github.com/Pleexus</a></p>"
         )
         box.setStandardButtons(QMessageBox.Ok)
