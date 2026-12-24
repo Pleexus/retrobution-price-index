@@ -158,6 +158,12 @@ class MainWindow(QMainWindow):
         self.theme_btn.clicked.connect(self._toggle_theme)
         header_layout.addWidget(self.theme_btn)
 
+        self.help_btn = QPushButton("?")
+        self.help_btn.setToolTip("Credits & about")
+        self.help_btn.setFixedWidth(32)
+        self.help_btn.clicked.connect(self._show_credits)
+        header_layout.addWidget(self.help_btn)
+
         root.addWidget(header)
 
         # ---- stats strip ----------------------------------------------------
@@ -484,6 +490,24 @@ class MainWindow(QMainWindow):
     def _toggle_theme(self) -> None:
         self._apply_theme("light" if self._theme == "dark" else "dark")
         self.settings.setValue("theme", self._theme)
+
+    def _show_credits(self) -> None:
+        """Show the source-maintainer and developer credits dialog."""
+        box = QMessageBox(self)
+        box.setObjectName("creditsDialog")
+        box.setWindowTitle("Credits — RETROBUTION PRICE INDEX")
+        box.setTextFormat(Qt.RichText)
+        box.setText(
+            "<h3 style='margin-bottom:4px;'>RETROBUTION PRICE INDEX</h3>"
+            "<p style='margin-top:0;'>FusionFall Retrobution community "
+            "price guide, synced from the public spreadsheet.</p>"
+            "<p><b>Maintainers:</b><br>"
+            "Captain&nbsp;Wise<br>Jman<br>Ace&nbsp;Agent<br>Abyys</p>"
+            "<p><b>Developer:</b> Dead&nbsp;Pixel &mdash; "
+            "<a href='https://github.com/Pleexus'>github.com/Pleexus</a></p>"
+        )
+        box.setStandardButtons(QMessageBox.Ok)
+        box.exec()
 
     def _apply_theme(self, name: str) -> None:
         self._theme = name if name in ("dark", "light") else "dark"
