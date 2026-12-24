@@ -53,6 +53,10 @@ class BadgeLabel(QLabel):
         font.setBold(True)
         font.setPointSize(8)
         self.setFont(font)
+        # Keep the badge at its natural size: in list mode the row layout
+        # would otherwise stretch it vertically, making it look oversized
+        # compared to the grid view.
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         fm = self.fontMetrics()
