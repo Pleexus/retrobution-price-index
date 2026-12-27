@@ -50,10 +50,14 @@ WIKI_GROUP_KEY = "__wiki_group__"
 EQ_PREFIX = "eq:"
 # Key carried by the non-selectable "Category" dropdown node itself.
 EQ_GROUP_KEY = "__eq_group__"
+# Parent holding wearable gear types under the Category dropdown.
+CLOTHING_GROUP_KEY = "__clothing__"
+CLOTHING_TYPES = frozenset({"Hat", "Glasses", "Body", "Legs", "Shoes", "Backpack"})
 # Key carried by the thin separator row between the two parent tabs.
 SEP_KEY = "__sep__"
 # Rows that only toggle their dropdown and are never the active filter.
-GROUP_KEYS = frozenset({PRICE_GUIDE_KEY, WIKI_GROUP_KEY, EQ_GROUP_KEY, SEP_KEY})
+GROUP_KEYS = frozenset({PRICE_GUIDE_KEY, WIKI_GROUP_KEY, EQ_GROUP_KEY,
+                        CLOTHING_GROUP_KEY, SEP_KEY})
 
 
 class _SeparatorDelegate(QStyledItemDelegate):
@@ -490,7 +494,10 @@ class MainWindow(QMainWindow):
         # wiki data.  Weapon-style types report distinct display types and get
         # a nested sub-dropdown (Shattergun, Rocket, Rifle, ...).
         cat_node = add_group(wiki_group, "Category", EQ_GROUP_KEY)
-        for type_name, count, variants in equipment_groups(self._wiki_items):
+        groups = equipment_groups(self._wiki_items)
+        for type_name, count, variants in groups:
+            if type_name in CLOTHING_TYPES:
+                continue
             node = add_entry(cat_node, f"{type_name}  ({count:,})",
                              f"{EQ_PREFIX}{type_name}")
             for display, vcount in variants:
@@ -498,6 +505,20 @@ class MainWindow(QMainWindow):
                           f"{EQ_PREFIX}{type_name}:{display}")
             if variants:
                 node.setExpanded(expanded.get(f"{EQ_PREFIX}{type_name}", False))
+        # Wearable gear is nested under a single "Clothing" dropdown.
+        clothing = [(t, c, v) for t, c, v in groups if t in CLOTHING_TYPES]
+        if clothing:
+            cnode = add_group(cat_node, "Clothing", CLOTHING_GROUP_KEY)
+            for type_name, count, variants in clothing:
+                node = add_entry(cnode, f"{type_name}  ({count:,})",
+                                 f"{EQ_PREFIX}{type_name}")
+                for display, vcount in variants:
+                    add_entry(node, f"{display}  ({vcount:,})",
+                              f"{EQ_PREFIX}{type_name}:{display}")
+                if variants:
+                    node.setExpanded(
+                        expanded.get(f"{EQ_PREFIX}{type_name}", False))
+            cnode.setExpanded(expanded.get(CLOTHING_GROUP_KEY, True))
         cat_node.setExpanded(expanded.get(EQ_GROUP_KEY, True))
 
         # Parent tabs start open unless the user collapsed them earlier.
