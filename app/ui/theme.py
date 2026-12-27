@@ -201,7 +201,7 @@ def build_qss(theme: dict) -> str:
     QTreeWidget::item:selected {{
         background: transparent;
         color: {theme['text']};
-        border-left: 2px solid {theme['accent']};
+        border-left: 2px solid {theme['success']};
     }}
 
     /* ---- inventory cards ---- */

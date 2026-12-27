@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal, QThread, QSize
-from PySide6.QtGui import QAction, QColor, QIcon, QPen, QTextCursor
+from PySide6.QtGui import QAction, QColor, QIcon, QPalette, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -825,8 +825,23 @@ class MainWindow(QMainWindow):
         palette = theme.LIGHT if self._theme == "light" else theme.DARK
         theme.set_current_palette(palette)
         self.setStyleSheet(theme.build_qss(palette))
+        self._sync_tree_palette(palette)
         self.theme_btn.setText("☾ Dark" if self._theme == "light" else "☀ Light")
         self._apply_stat_colors()
+
+    def _sync_tree_palette(self, palette: dict) -> None:
+        """Pin the sidebar tree's selection chrome to the active theme.
+
+        Fusion (like the Windows 11 style) paints a selected tree row with the
+        palette Highlight colour, which shows up as a bright blue block beside
+        the item.  Binding Highlight to the panel colour lets it blend into the
+        sidebar so only the green selection border remains.
+        """
+        tp = self.category_list.palette()
+        tp.setColor(QPalette.Highlight, QColor(palette["panel"]))
+        tp.setColor(QPalette.HighlightedText, QColor(palette["text"]))
+        self.category_list.setPalette(tp)
+        self.category_list.viewport().setPalette(tp)
 
     # ------------------------------------------------------- preferences --
     def _restore_preferences(self) -> None:
