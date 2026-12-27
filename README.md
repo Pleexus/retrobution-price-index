@@ -14,7 +14,7 @@ locations and full source references.
 ## Quick start
 
 ### Easiest — no Python needed (Windows)
-Download **Retrobution-Price-Index-v1.0.0-windows.zip** from the
+Download **Retrobution-Price-Index-v1.1.0-windows.zip** from the
 [latest release](https://github.com/Pleexus/retrobution-price-index/releases/latest),
 unzip it, and run `Retrobution Price Index.exe`.
 
