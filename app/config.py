@@ -25,6 +25,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "inventory.db"
 CACHE_XLSX_PATH = DATA_DIR / "source_workbook.xlsx"
 WIKI_CACHE_PATH = DATA_DIR / "wiki_cache.json"
+WIKI_ICON_DIR = DATA_DIR / "wiki_icons"
 LOG_PATH = DATA_DIR / "inventory_explorer.log"
 APP_ICON_PATH = ASSETS_DIR / "retrobution_price_index_taros.ico"
 

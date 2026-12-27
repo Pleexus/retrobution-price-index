@@ -32,6 +32,7 @@ _WIKI_BASE = "https://fusionfall.wiki/data/retrobution"
 _INDEX_URL = f"{_WIKI_BASE}/index/items.json"
 _DETAIL_URL = f"{_WIKI_BASE}/items/{{type_id}}.json"
 _ITEM_PAGE_URL = "https://fusionfall.wiki/retrobution/items/{route_id}"
+_ICON_URL = "https://fusionfall.wiki/icons/{icon_name}"
 
 
 class WikiUnavailableError(RuntimeError):
@@ -105,6 +106,7 @@ def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return {
             "kind": "monster",
             "name": name,
+            "icon": mob.get("icon"),
             "boy_probability": source.get("boyProbability"),
             "girl_probability": source.get("girlProbability"),
             "area": source.get("areaZone"),
@@ -118,6 +120,7 @@ def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return {
             "kind": "mission",
             "name": name,
+            "icon": mission.get("icon") or npc.get("icon"),
             "boy_probability": source.get("boyProbability"),
             "girl_probability": source.get("girlProbability"),
             "area": source.get("areaZone"),
@@ -132,9 +135,49 @@ def _summarize_crate(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     return {
         "name": name,
+        "icon": ref.get("icon"),
         "boy_probability": entry.get("boyProbability"),
         "girl_probability": entry.get("girlProbability"),
     }
+
+
+def icon_local_path(icon_name: Optional[str]):
+    """Return the cached local path for a wiki icon, if already downloaded."""
+    if not icon_name:
+        return None
+    path = config.WIKI_ICON_DIR / icon_name
+    return path if path.exists() else None
+
+
+def ensure_icons(icon_names) -> None:
+    """Download any missing wiki icons into data/wiki_icons/ (best effort)."""
+    names = {n for n in icon_names if n}
+    if not names:
+        return
+    missing = [n for n in names if not (config.WIKI_ICON_DIR / n).exists()]
+    if not missing:
+        return
+    config.WIKI_ICON_DIR.mkdir(parents=True, exist_ok=True)
+    for name in missing:
+        try:
+            resp = requests.get(_ICON_URL.format(icon_name=name),
+                                timeout=config.HTTP_TIMEOUT_SECONDS,
+                                headers={"User-Agent": config.USER_AGENT})
+            resp.raise_for_status()
+            if resp.content:
+                (config.WIKI_ICON_DIR / name).write_bytes(resp.content)
+        except requests.RequestException:
+            log.debug("Wiki icon download failed: %s", name)
+
+
+def collect_icon_names(summary: Dict[str, Any]) -> list:
+    """All icon filenames referenced by a wiki summary (item, drops, crates)."""
+    names = [summary.get("icon")]
+    for d in summary.get("drops") or []:
+        names.append(d.get("icon"))
+    for c in summary.get("crates") or []:
+        names.append(c.get("icon"))
+    return [n for n in names if n]
 
 
 def build_lookup(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
@@ -168,6 +211,7 @@ def build_lookup(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
         summary = {
             "wiki_id": item.get("id"),
             "name": name,
+            "icon": item.get("icon"),
             "level": item.get("requiredLevel") or item.get("contentLevel"),
             "rarity": item.get("rarity"),
             "description": detail.get("description") or item.get("description"),

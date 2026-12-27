@@ -144,13 +144,25 @@ class ItemDetailsPanel(QFrame):
         # FusionFall wiki enrichment (drops + crate chances), if available.
         wiki = item.get("wiki")
         if isinstance(wiki, dict):
+            from app import wiki as wiki_mod
+
             if wiki.get("description"):
                 rows.append(("DESCRIPTION", wiki["description"]))
+
+            def _icon_html(icon_name):
+                path = wiki_mod.icon_local_path(icon_name)
+                if not path:
+                    return ""
+                from PySide6.QtCore import QUrl
+                url = QUrl.fromLocalFile(str(path)).toString()
+                return (f'<img width="28" height="28" src="{url}" '
+                        f'align="middle"> ')
+
             drops = wiki.get("drops") or []
             if drops:
                 lines = []
                 for d in drops:
-                    line = f"{d.get('name')} ({d.get('kind')})"
+                    line = _icon_html(d.get("icon")) + f"{d.get('name')} ({d.get('kind')})"
                     prob = d.get("boy_probability")
                     if prob is not None:
                         line += f" - {prob * 100:.1f}% (boys)"
@@ -160,12 +172,12 @@ class ItemDetailsPanel(QFrame):
                     if d.get("area"):
                         line += f" [{d['area']}]"
                     lines.append(line)
-                rows.append(("DROPS FROM", "\n".join(lines)))
+                rows.append(("DROPS FROM", "<br>".join(lines), "html"))
             crates = wiki.get("crates") or []
             if crates:
                 lines = []
                 for c in crates:
-                    line = c.get("name") or "crate"
+                    line = _icon_html(c.get("icon")) + (c.get("name") or "crate")
                     prob = c.get("boy_probability")
                     if prob is not None:
                         line += f" - {prob * 100:.1f}% (boys)"
@@ -173,7 +185,7 @@ class ItemDetailsPanel(QFrame):
                     if prob is not None:
                         line += f" / {prob * 100:.1f}% (girls)"
                     lines.append(line)
-                rows.append(("CONTAINING CRATES", "\n".join(lines)))
+                rows.append(("CONTAINING CRATES", "<br>".join(lines), "html"))
             if wiki.get("url"):
                 rows.append(("WIKI", f"<a href=\"{wiki['url']}\">{wiki['url']}</a>", True))
 
@@ -203,7 +215,7 @@ class ItemDetailsPanel(QFrame):
         row = 0
         for entry in rows:
             label_text, value = entry[0], entry[1]
-            is_link = len(entry) > 2 and entry[2]
+            kind = entry[2] if len(entry) > 2 else None
             if value in (None, "", []):
                 continue
             label = QLabel(str(label_text))
@@ -212,7 +224,11 @@ class ItemDetailsPanel(QFrame):
             value_label.setObjectName("detailValue")
             value_label.setWordWrap(True)
             value_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            if is_link:
+            if kind == "html":
+                value_label.setTextFormat(Qt.RichText)
+                value_label.setTextInteractionFlags(
+                    Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
+            elif kind is True:
                 value_label.setTextFormat(Qt.RichText)
                 value_label.setOpenExternalLinks(True)
                 value_label.setTextInteractionFlags(

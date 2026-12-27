@@ -400,6 +400,11 @@ class MainWindow(QMainWindow):
         if item is not None:
             try:
                 item["wiki"] = self.db.get_wiki(item_id)
+                if isinstance(item["wiki"], dict):
+                    # Lazily fetch monster/crate photos for this item.
+                    from app import wiki as wiki_mod
+                    wiki_mod.ensure_icons(wiki_mod.collect_icon_names(
+                        item["wiki"]))
             except Exception:  # noqa: BLE001
                 log.warning("Wiki lookup failed for %s", item_id,
                             exc_info=True)
