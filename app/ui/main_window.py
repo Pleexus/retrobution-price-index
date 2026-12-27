@@ -7,8 +7,8 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal, QThread
-from PySide6.QtGui import QAction, QColor, QIcon, QTextCursor
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal, QThread, QSize
+from PySide6.QtGui import QAction, QColor, QIcon, QPen, QTextCursor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QStyledItemDelegate,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -40,10 +41,40 @@ log = logging.getLogger(__name__)
 ALL_ITEMS_KEY = "__all__"
 FAVORITES_KEY = "__favorites__"
 WIKI_ALL_KEY = "__wiki__"
+# Keys carried by the non-selectable "PRICE GUIDE" / "ALL ITEM DETAILS"
+# dropdown parents.  They only open or close; they never become the filter.
+PRICE_GUIDE_KEY = "__price_guide__"
+WIKI_GROUP_KEY = "__wiki_group__"
 # Equipment-type filter keys: "eq:Body", "eq:Weapon", "eq:Weapon:Shattergun".
 EQ_PREFIX = "eq:"
 # Key carried by the non-selectable "Category" dropdown node itself.
 EQ_GROUP_KEY = "__eq_group__"
+# Key carried by the thin separator row between the two parent tabs.
+SEP_KEY = "__sep__"
+# Rows that only toggle their dropdown and are never the active filter.
+GROUP_KEYS = frozenset({PRICE_GUIDE_KEY, WIKI_GROUP_KEY, EQ_GROUP_KEY, SEP_KEY})
+
+
+class _SeparatorDelegate(QStyledItemDelegate):
+    """Draws a thin horizontal rule for the separator row; every other row keeps
+    the default style-sheet-driven rendering."""
+
+    def sizeHint(self, option, index):
+        if index.data(Qt.UserRole) == SEP_KEY:
+            return QSize(0, 14)
+        return super().sizeHint(option, index)
+
+    def paint(self, painter, option, index):
+        if index.data(Qt.UserRole) == SEP_KEY:
+            painter.save()
+            rect = option.rect
+            mid = rect.center().y()
+            pen = QPen(QColor(theme.current_palette()["border"]), 1, Qt.SolidLine)
+            painter.setPen(pen)
+            painter.drawLine(rect.left() + 12, mid, rect.right() - 12, mid)
+            painter.restore()
+            return
+        super().paint(painter, option, index)
 
 
 class IconWorker(QObject):
@@ -272,6 +303,7 @@ class MainWindow(QMainWindow):
         self.category_list.setColumnCount(1)
         self.category_list.setHeaderHidden(True)
         self.category_list.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.category_list.setItemDelegate(_SeparatorDelegate(self.category_list))
         self.category_list.currentItemChanged.connect(self._on_category_selected)
         self.category_list.itemClicked.connect(self._on_category_clicked)
         sidebar_layout.addWidget(self.category_list, 1)
@@ -365,14 +397,22 @@ class MainWindow(QMainWindow):
         self.category_list.clear()
         palette = theme.current_palette()
 
-        def add_header(text: str) -> None:
-            header = QTreeWidgetItem([text])
-            header.setFlags(Qt.ItemIsEnabled)
-            font = header.font(0)
+        def add_group(parent: Optional[QTreeWidgetItem], text: str,
+                      key: str) -> QTreeWidgetItem:
+            """A non-selectable dropdown parent: clicking it only opens or
+            closes the group; it never becomes the active filter."""
+            node = QTreeWidgetItem([text])
+            node.setData(0, Qt.UserRole, key)
+            node.setFlags(Qt.ItemIsEnabled)
+            font = node.font(0)
             font.setBold(True)
-            header.setFont(0, font)
-            header.setForeground(0, QColor(palette["muted"]))
-            self.category_list.addTopLevelItem(header)
+            node.setFont(0, font)
+            node.setForeground(0, QColor(palette["text"]))
+            if parent is None:
+                self.category_list.addTopLevelItem(node)
+            else:
+                parent.addChild(node)
+            return node
 
         def add_entry(parent: Optional[QTreeWidgetItem], text: str,
                       key: str) -> QTreeWidgetItem:
@@ -384,25 +424,36 @@ class MainWindow(QMainWindow):
                 parent.addChild(item)
             return item
 
+        def add_separator() -> None:
+            sep = QTreeWidgetItem([""])
+            sep.setData(0, Qt.UserRole, SEP_KEY)
+            sep.setFlags(Qt.ItemIsEnabled)
+            self.category_list.addTopLevelItem(sep)
+
         # Favorites stays pinned to the very top of the sidebar.
         pool = self._all_items + self._wiki_items
         fav_count = sum(1 for i in pool if i.get("favorite"))
         add_entry(None, f"★ All Favorites  ({fav_count})", FAVORITES_KEY)
 
-        add_header("PRICE GUIDE")
-        add_entry(None, f"All Items  ({len(self._all_items):,})", ALL_ITEMS_KEY)
+        # "PRICE GUIDE" dropdown parent: the price-guide inventory itself.
+        price_group = add_group(None, "PRICE GUIDE", PRICE_GUIDE_KEY)
+        add_entry(price_group, f"All Items  ({len(self._all_items):,})",
+                  ALL_ITEMS_KEY)
         for category, count in categories_with_counts(self._all_items):
-            add_entry(None, f"{category}  ({count:,})", category)
+            add_entry(price_group, f"{category}  ({count:,})", category)
 
-        add_header("ITEM DROP DETAILS")
-        add_entry(None, f"All Wiki Items  ({len(self._wiki_items):,})",
+        # Visual separator between the two parent tabs.
+        add_separator()
+
+        # "ALL ITEM DETAILS" dropdown parent: the wiki drop/vendor data.
+        wiki_group = add_group(None, "ALL ITEM DETAILS", WIKI_GROUP_KEY)
+        add_entry(wiki_group, f"All Wiki Items  ({len(self._wiki_items):,})",
                   WIKI_ALL_KEY)
 
-        # "Category" dropdown: equipment types generated from the live wiki
-        # data.  Weapon-style types report distinct display types and get a
-        # nested sub-dropdown (Shattergun, Rocket, Rifle, ...).
-        cat_node = add_entry(None, "Category", EQ_GROUP_KEY)
-        cat_node.setFlags(Qt.ItemIsEnabled)
+        # "Category" nested dropdown: equipment types generated from the live
+        # wiki data.  Weapon-style types report distinct display types and get
+        # a nested sub-dropdown (Shattergun, Rocket, Rifle, ...).
+        cat_node = add_group(wiki_group, "Category", EQ_GROUP_KEY)
         for type_name, count, variants in equipment_groups(self._wiki_items):
             node = add_entry(cat_node, f"{type_name}  ({count:,})",
                              f"{EQ_PREFIX}{type_name}")
@@ -412,6 +463,10 @@ class MainWindow(QMainWindow):
             if variants:
                 node.setExpanded(expanded.get(f"{EQ_PREFIX}{type_name}", False))
         cat_node.setExpanded(expanded.get(EQ_GROUP_KEY, True))
+
+        # Parent tabs start open unless the user collapsed them earlier.
+        price_group.setExpanded(expanded.get(PRICE_GUIDE_KEY, True))
+        wiki_group.setExpanded(expanded.get(WIKI_GROUP_KEY, True))
 
         # Restore or set default selection, expanding ancestors as needed.
         target = selected_key or self.settings.value("category", ALL_ITEMS_KEY)
@@ -460,13 +515,13 @@ class MainWindow(QMainWindow):
         if item is None:
             return ALL_ITEMS_KEY
         key = item.data(0, Qt.UserRole)
-        if not key or key == EQ_GROUP_KEY:
+        if not key or key in GROUP_KEYS:
             return ALL_ITEMS_KEY
         return key
 
     def _category_display(self, category: Optional[str]) -> Optional[str]:
         """Human-readable label for the status bar."""
-        if not category or category == ALL_ITEMS_KEY:
+        if not category or category == ALL_ITEMS_KEY or category in GROUP_KEYS:
             return None
         if category == FAVORITES_KEY:
             return "All Favorites"
@@ -482,8 +537,9 @@ class MainWindow(QMainWindow):
         if item is None:
             return
         key = item.data(0, Qt.UserRole)
-        if not key or key == EQ_GROUP_KEY:
-            # Group and header rows only open or close; keep the active filter.
+        if not key or key in GROUP_KEYS:
+            # Dropdown parents and the separator only open or close; keep the
+            # active filter and restore the previous selection.
             if previous is not None:
                 self.category_list.setCurrentItem(previous)
             return
@@ -492,12 +548,12 @@ class MainWindow(QMainWindow):
         self.apply_query()
 
     def _on_category_clicked(self, item: QTreeWidgetItem, column: int) -> None:
-        """Clicking a dropdown row toggles it; a selectable parent opens its
-        sub-options so the variants are revealed."""
+        """Clicking a dropdown parent toggles it open/closed; clicking a
+        selectable equipment type expands it so its variants are revealed."""
         if item.childCount() == 0:
             return
         key = item.data(0, Qt.UserRole)
-        if not key or key == EQ_GROUP_KEY:
+        if not key or key in GROUP_KEYS:
             item.setExpanded(not item.isExpanded())
         else:
             item.setExpanded(True)

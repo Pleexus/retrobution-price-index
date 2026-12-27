@@ -72,11 +72,13 @@ interpreter.
   location across all attributes; case-insensitive, partial, debounced while
   typing; combines with all filters.
 - **Dynamic filters** — Rarity, Trend, Demand and Price-range filters are
-  generated from the actual data, plus category navigation with per-category
-  counts, an expandable **Category** dropdown that groups items by equipment
-  type (Body, Legs, Shoes, Weapon, Glasses, Hat, Backpack — with a weapon
-  sub-dropdown for Shattergun, Rocket, Rifle, etc.), and a **★ All Favorites**
-  view pinned to the top of the sidebar.
+  generated from the actual data. The sidebar has two collapsible parent
+  groups, **PRICE GUIDE** (All Items plus each source category with counts)
+  and **ALL ITEM DETAILS** (All Wiki Items plus an expandable **Category**
+  dropdown that groups items by equipment type - Body, Legs, Shoes, Weapon,
+  Glasses, Hat, Backpack - with a weapon sub-dropdown for Shattergun, Rocket,
+  Rifle, etc.), separated by a divider, with a **★ All Favorites** view pinned
+  to the top.
 - **Sorting** — name, level, price, rarity (community rarity ordering) and
   category, ascending or descending.
 - **Grid / List toggle**, item cards with spreadsheet thumbnails (placeholder
@@ -103,9 +105,9 @@ Items are matched by name against the **fusionfall.wiki** Retrobution item
 - **Item photos** — wiki icons for the item, its drops, crates and shop
   characters, downloaded in parallel and cached under `data/wiki_icons/`.
 
-The wiki data powers a second sidebar group (**ITEM DROP DETAILS**) with an
-*All Wiki Items* tab and an expandable **Category** dropdown that groups items
-by equipment type (Body, Legs, Shoes, Weapon, Glasses, Hat, Backpack), with a
+The wiki data powers the **ALL ITEM DETAILS** sidebar group, with an *All
+Wiki Items* entry and an expandable **Category** dropdown that groups items by
+equipment type (Body, Legs, Shoes, Weapon, Glasses, Hat, Backpack), with a
 weapon sub-dropdown for the weapon variants (Shattergun, Rocket, Rifle, etc.).
 The equipment types are generated dynamically from the live wiki data. The
 wiki cache lives in `data/wiki_cache.json`. Wiki lookups are best-effort: if

@@ -191,17 +191,17 @@ def build_qss(theme: dict) -> str:
         outline: 0;
     }}
     QTreeWidget::item {{
-        border-radius: 8px;
-        padding: 8px 10px;
+        border-radius: 6px;
+        padding: 7px 10px;
         color: {theme['text']};
     }}
     QTreeWidget::item:hover {{
         background: {theme['hover']};
     }}
     QTreeWidget::item:selected {{
-        background: {theme['selected']};
+        background: transparent;
         color: {theme['text']};
-        border-left: 3px solid {theme['success']};
+        border-left: 2px solid {theme['accent']};
     }}
 
     /* ---- inventory cards ---- */
