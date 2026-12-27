@@ -450,9 +450,30 @@ def enrich_items(db_items: List[Dict[str, Any]],
     log.info("Wiki matched %d of %d items", len(matches), len(db_items))
     return matches
 
+def format_taros(value: float) -> str:
+    """Format a Taros amount using the price guide's shorthand style.
+
+    The community spreadsheet writes prices as "5k", "450k" or "1.5m", so
+    wiki prices are rendered the same way rather than as "$1,358". The game
+    currency is Taros, so no currency symbol is shown.
+    """
+    n = abs(float(value))
+    if n >= 1_000_000:
+        return f"{_trim_number(round(n / 1_000_000, 1))}m"
+    if n >= 1_000:
+        return f"{_trim_number(round(n / 1_000, 1))}k"
+    return f"{_trim_number(round(n))}"
+
+
+def _trim_number(value: float) -> str:
+    """Render a number without a trailing '.0' (1.0 -> '1')."""
+    text = f"{value:.10f}".rstrip("0").rstrip(".")
+    return text if text else "0"
+
+
 def _wiki_price_raw(item: Dict[str, Any],
                     detail: Dict[str, Any]) -> Optional[str]:
-    """Resolve the display price for a wiki item.
+    """Resolve the display price for a wiki item, in Taros shorthand.
 
     Player price wins when present (non-zero); otherwise the buy price
     is shown; when neither exists the field is left empty (None).
@@ -462,9 +483,9 @@ def _wiki_price_raw(item: Dict[str, Any],
     if buy is None:
         buy = item.get("buyPrice")
     if isinstance(player, (int, float)) and player > 0:
-        return f"${player:,}"
+        return format_taros(player)
     if isinstance(buy, (int, float)) and buy > 0:
-        return f"${buy:,}"
+        return format_taros(buy)
     return None
 
 

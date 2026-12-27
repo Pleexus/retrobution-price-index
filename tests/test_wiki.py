@@ -106,7 +106,7 @@ def test_build_wiki_items_formats_buy_price():
     payload["items"][0]["buyPrice"] = 1358
     items = wiki.build_wiki_items(payload)
     disco = next(i for i in items if i["name"] == "Disco Bomb")
-    assert disco["price_raw"] == "$1,358"
+    assert disco["price_raw"] == "1.4k"
 
 
 def test_build_wiki_items_player_price_wins_over_buy_price():
@@ -117,7 +117,7 @@ def test_build_wiki_items_player_price_wins_over_buy_price():
     payload["items"][0]["buyPrice"] = 999
     items = wiki.build_wiki_items(payload)
     disco = next(i for i in items if i["name"] == "Disco Bomb")
-    assert disco["price_raw"] == "$50,000"
+    assert disco["price_raw"] == "50k"
 
 
 def test_build_wiki_items_falls_back_to_buy_price():
@@ -127,7 +127,7 @@ def test_build_wiki_items_falls_back_to_buy_price():
     detail["buyPrice"] = 2000
     items = wiki.build_wiki_items(payload)
     disco = next(i for i in items if i["name"] == "Disco Bomb")
-    assert disco["price_raw"] == "$2,000"
+    assert disco["price_raw"] == "2k"
 
 
 def test_build_wiki_items_empty_when_no_price_available():
@@ -215,3 +215,13 @@ def test_icon_rel_path_hash_icon_unchanged():
 
 def test_icon_local_path_missing_returns_none():
     assert wiki.icon_local_path("does-not-exist-xyz.png") is None
+
+
+def test_format_taros_matches_guide_shorthand():
+    """Prices are shown as Taros shorthand (5k, 1.5m), without a symbol."""
+    assert wiki.format_taros(1358) == "1.4k"
+    assert wiki.format_taros(5000) == "5k"
+    assert wiki.format_taros(450000) == "450k"
+    assert wiki.format_taros(1500000) == "1.5m"
+    assert wiki.format_taros(1000000) == "1m"
+    assert wiki.format_taros(246) == "246"

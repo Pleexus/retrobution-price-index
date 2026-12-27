@@ -165,7 +165,7 @@ class ItemDetailsPanel(QFrame):
                     line = _icon_html(v.get("icon")) + f"{v.get('name')}"
                     price = v.get("price")
                     if isinstance(price, (int, float)):
-                        line += f" - ${price:,.0f}"
+                        line += f" - {wiki_mod.format_taros(price)}"
                     if v.get("area"):
                         line += f" [{v['area']}]"
                     lines.append(line)
