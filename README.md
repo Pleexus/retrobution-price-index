@@ -73,7 +73,10 @@ interpreter.
   typing; combines with all filters.
 - **Dynamic filters** — Rarity, Trend, Demand and Price-range filters are
   generated from the actual data, plus category navigation with per-category
-  counts and a Favorites view.
+  counts, an expandable **Category** dropdown that groups items by equipment
+  type (Body, Legs, Shoes, Weapon, Glasses, Hat, Backpack — with a weapon
+  sub-dropdown for Shattergun, Rocket, Rifle, etc.), and a **★ All Favorites**
+  view pinned to the top of the sidebar.
 - **Sorting** — name, level, price, rarity (community rarity ordering) and
   category, ascending or descending.
 - **Grid / List toggle**, item cards with spreadsheet thumbnails (placeholder
@@ -100,10 +103,13 @@ Items are matched by name against the **fusionfall.wiki** Retrobution item
 - **Item photos** — wiki icons for the item, its drops, crates and shop
   characters, downloaded in parallel and cached under `data/wiki_icons/`.
 
-The wiki data powers a second sidebar group (**ITEM DROP DETAILS**) with its
-own tabs (*All Wiki Items*, *With Monster Drops*, *With Crate Chances*) and
-is cached to `data/wiki_cache.json`. Wiki lookups are best-effort: if the
-wiki is unreachable the app keeps working from the cached copy or simply
+The wiki data powers a second sidebar group (**ITEM DROP DETAILS**) with an
+*All Wiki Items* tab and an expandable **Category** dropdown that groups items
+by equipment type (Body, Legs, Shoes, Weapon, Glasses, Hat, Backpack), with a
+weapon sub-dropdown for the weapon variants (Shattergun, Rocket, Rifle, etc.).
+The equipment types are generated dynamically from the live wiki data. The
+wiki cache lives in `data/wiki_cache.json`. Wiki lookups are best-effort: if
+the wiki is unreachable the app keeps working from the cached copy or simply
 omits the enrichment.
 
 ## Project layout

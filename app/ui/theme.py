@@ -185,20 +185,20 @@ def build_qss(theme: dict) -> str:
         color: {theme['muted']};
         letter-spacing: 2px;
     }}
-    QListWidget {{
+    QTreeWidget {{
         background: transparent;
         border: none;
+        outline: 0;
     }}
-    QListWidget::item {{
+    QTreeWidget::item {{
         border-radius: 8px;
-        padding: 9px 12px;
-        margin: 2px 8px;
+        padding: 8px 10px;
         color: {theme['text']};
     }}
-    QListWidget::item:hover {{
+    QTreeWidget::item:hover {{
         background: {theme['hover']};
     }}
-    QListWidget::item:selected {{
+    QTreeWidget::item:selected {{
         background: {theme['selected']};
         color: {theme['text']};
         border-left: 3px solid {theme['success']};

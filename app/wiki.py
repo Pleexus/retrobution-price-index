@@ -33,7 +33,8 @@ _WIKI_BASE = "https://fusionfall.wiki/data/retrobution"
 _INDEX_URL = f"{_WIKI_BASE}/index/items.json"
 _DETAIL_URL = f"{_WIKI_BASE}/items/{{chunk}}.json"
 _ITEM_PAGE_URL = "https://fusionfall.wiki/retrobution/items/{route_id}"
-_ICON_URL = "https://fusionfall.wiki/icons/{icon_name}"
+_SITE_URL = "https://fusionfall.wiki"
+_ICON_URL = f"{_SITE_URL}/icons/{{icon_name}}"
 
 # Bumped when the cache layout changes; stale caches are refetched.
 _SCHEMA = 2
@@ -258,11 +259,35 @@ def _summarize_crate(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _icon_url(icon_name: str) -> str:
+    """Build the download URL for a wiki icon.
+
+    Most icons are content hashes served from the ``/icons`` bucket, but a
+    handful (UI/EP art) are stored as site-relative paths such as
+    ``/ui/ep/ep_big_18.png`` and must be resolved from the wiki root.
+    """
+    name = str(icon_name)
+    if name.startswith("/"):
+        return f"{_SITE_URL}{name}"
+    return _ICON_URL.format(icon_name=name)
+
+
+def _icon_rel_path(icon_name: str) -> Path:
+    """Resolve a wiki icon name to its local cache path.
+
+    Normalises slashes so every icon lands under ``data/wiki_icons`` instead
+    of escaping to the drive root (a leading slash would otherwise root the
+    joined path at the drive letter on Windows).
+    """
+    cleaned = str(icon_name).replace("\\", "/").strip("/")
+    return config.WIKI_ICON_DIR / cleaned
+
+
 def icon_local_path(icon_name: Optional[str]):
     """Return the cached local path for a wiki icon, if already downloaded."""
     if not icon_name:
         return None
-    path = config.WIKI_ICON_DIR / icon_name
+    path = _icon_rel_path(icon_name)
     return path if path.exists() else None
 
 
@@ -277,7 +302,7 @@ def ensure_icons(icon_names) -> None:
     names = {n for n in icon_names if n}
     if not names:
         return
-    missing = [n for n in names if not (config.WIKI_ICON_DIR / n).exists()]
+    missing = [n for n in names if not _icon_rel_path(n).exists()]
     if not missing:
         return
     config.WIKI_ICON_DIR.mkdir(parents=True, exist_ok=True)
@@ -289,12 +314,17 @@ def ensure_icons(icon_names) -> None:
 
     def _fetch(name: str) -> None:
         try:
-            resp = session.get(_ICON_URL.format(icon_name=name),
+            resp = session.get(_icon_url(name),
                                timeout=config.HTTP_TIMEOUT_SECONDS)
             resp.raise_for_status()
-            if resp.content:
-                (config.WIKI_ICON_DIR / name).write_bytes(resp.content)
-        except requests.RequestException:
+            # The SPA answers unknown routes with a 200 HTML shell; only
+            # cache genuine image payloads so junk never lands as a .png.
+            ctype = resp.headers.get("Content-Type", "")
+            if resp.content and ctype.startswith("image/"):
+                path = _icon_rel_path(name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(resp.content)
+        except (requests.RequestException, OSError):
             log.debug("Wiki icon download failed: %s", name)
 
     with ThreadPoolExecutor(max_workers=32) as pool:

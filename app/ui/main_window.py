@@ -16,11 +16,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 from app import __app_name__, __version__, config
 from app.data_processor import normalize_name
 from app.database import InventoryDatabase
-from app.filters import categories_with_counts, query_items
+from app.filters import categories_with_counts, equipment_groups, query_items
 from app.scraper import SourceUnavailableError
 from app.ui.filter_bar import FilterBar
 from app.ui.inventory_view import InventoryView
@@ -40,9 +40,10 @@ log = logging.getLogger(__name__)
 ALL_ITEMS_KEY = "__all__"
 FAVORITES_KEY = "__favorites__"
 WIKI_ALL_KEY = "__wiki__"
-WIKI_DROPS_KEY = "__wiki_drops__"
-WIKI_CRATES_KEY = "__wiki_crates__"
-WIKI_KEYS = (WIKI_ALL_KEY, WIKI_DROPS_KEY, WIKI_CRATES_KEY)
+# Equipment-type filter keys: "eq:Body", "eq:Weapon", "eq:Weapon:Shattergun".
+EQ_PREFIX = "eq:"
+# Key carried by the non-selectable "Category" dropdown node itself.
+EQ_GROUP_KEY = "__eq_group__"
 
 
 class IconWorker(QObject):
@@ -60,7 +61,11 @@ class IconWorker(QObject):
             wiki.ensure_icons(self._names)
         except Exception:  # noqa: BLE001
             log.warning("Wiki icon download failed", exc_info=True)
-        self.done.emit()
+        try:
+            self.done.emit()
+        except RuntimeError:
+            # Signal source torn down during app shutdown - nothing to notify.
+            pass
 
 
 class SyncWorker(QObject):
@@ -263,9 +268,12 @@ class MainWindow(QMainWindow):
         sb_title.setObjectName("sidebarTitle")
         sidebar_layout.addWidget(sb_title)
 
-        self.category_list = QListWidget()
+        self.category_list = QTreeWidget()
+        self.category_list.setColumnCount(1)
+        self.category_list.setHeaderHidden(True)
         self.category_list.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.category_list.currentRowChanged.connect(self._on_category_selected)
+        self.category_list.currentItemChanged.connect(self._on_category_selected)
+        self.category_list.itemClicked.connect(self._on_category_clicked)
         sidebar_layout.addWidget(self.category_list, 1)
         body.addWidget(sidebar)
 
@@ -351,76 +359,148 @@ class MainWindow(QMainWindow):
         self._stat_widgets["categories"][0].setText(f"{cats:,}")
 
     def _rebuild_categories(self, selected_key: Optional[str] = None) -> None:
+        expanded = self._capture_expansion()
+
         self.category_list.blockSignals(True)
         self.category_list.clear()
+        palette = theme.current_palette()
 
         def add_header(text: str) -> None:
-            header = QListWidgetItem(text)
+            header = QTreeWidgetItem([text])
             header.setFlags(Qt.ItemIsEnabled)
-            font = header.font()
+            font = header.font(0)
             font.setBold(True)
-            header.setFont(font)
-            header.setForeground(QColor(theme.current_palette()["muted"]))
-            self.category_list.addItem(header)
+            header.setFont(0, font)
+            header.setForeground(0, QColor(palette["muted"]))
+            self.category_list.addTopLevelItem(header)
 
-        add_header("PRICE GUIDE")
+        def add_entry(parent: Optional[QTreeWidgetItem], text: str,
+                      key: str) -> QTreeWidgetItem:
+            item = QTreeWidgetItem([text])
+            item.setData(0, Qt.UserRole, key)
+            if parent is None:
+                self.category_list.addTopLevelItem(item)
+            else:
+                parent.addChild(item)
+            return item
 
-        all_item = QListWidgetItem(f"All Items  ({len(self._all_items):,})")
-        all_item.setData(Qt.UserRole, ALL_ITEMS_KEY)
-        self.category_list.addItem(all_item)
-
-        for category, count in categories_with_counts(self._all_items):
-            item = QListWidgetItem(f"{category}  ({count:,})")
-            item.setData(Qt.UserRole, category)
-            self.category_list.addItem(item)
-
-        add_header("ITEM DROP DETAILS")
-
-        wiki_all = QListWidgetItem(f"All Wiki Items  ({len(self._wiki_items):,})")
-        wiki_all.setData(Qt.UserRole, WIKI_ALL_KEY)
-        self.category_list.addItem(wiki_all)
-
-        with_drops = sum(1 for i in self._wiki_items
-                         if (i.get("wiki") or {}).get("drops"))
-        wiki_drops = QListWidgetItem(f"With Monster Drops  ({with_drops:,})")
-        wiki_drops.setData(Qt.UserRole, WIKI_DROPS_KEY)
-        self.category_list.addItem(wiki_drops)
-
-        with_crates = sum(1 for i in self._wiki_items
-                          if (i.get("wiki") or {}).get("crates"))
-        wiki_crates = QListWidgetItem(f"With Crate Chances  ({with_crates:,})")
-        wiki_crates.setData(Qt.UserRole, WIKI_CRATES_KEY)
-        self.category_list.addItem(wiki_crates)
-
-        add_header("FAVORITES")
-
+        # Favorites stays pinned to the very top of the sidebar.
         pool = self._all_items + self._wiki_items
         fav_count = sum(1 for i in pool if i.get("favorite"))
-        fav_item = QListWidgetItem(f"★ All Favorites  ({fav_count})")
-        fav_item.setData(Qt.UserRole, FAVORITES_KEY)
-        self.category_list.addItem(fav_item)
+        add_entry(None, f"★ All Favorites  ({fav_count})", FAVORITES_KEY)
 
-        # Restore or set default selection.
+        add_header("PRICE GUIDE")
+        add_entry(None, f"All Items  ({len(self._all_items):,})", ALL_ITEMS_KEY)
+        for category, count in categories_with_counts(self._all_items):
+            add_entry(None, f"{category}  ({count:,})", category)
+
+        add_header("ITEM DROP DETAILS")
+        add_entry(None, f"All Wiki Items  ({len(self._wiki_items):,})",
+                  WIKI_ALL_KEY)
+
+        # "Category" dropdown: equipment types generated from the live wiki
+        # data.  Weapon-style types report distinct display types and get a
+        # nested sub-dropdown (Shattergun, Rocket, Rifle, ...).
+        cat_node = add_entry(None, "Category", EQ_GROUP_KEY)
+        cat_node.setFlags(Qt.ItemIsEnabled)
+        for type_name, count, variants in equipment_groups(self._wiki_items):
+            node = add_entry(cat_node, f"{type_name}  ({count:,})",
+                             f"{EQ_PREFIX}{type_name}")
+            for display, vcount in variants:
+                add_entry(node, f"{display}  ({vcount:,})",
+                          f"{EQ_PREFIX}{type_name}:{display}")
+            if variants:
+                node.setExpanded(expanded.get(f"{EQ_PREFIX}{type_name}", False))
+        cat_node.setExpanded(expanded.get(EQ_GROUP_KEY, True))
+
+        # Restore or set default selection, expanding ancestors as needed.
         target = selected_key or self.settings.value("category", ALL_ITEMS_KEY)
-        for row in range(self.category_list.count()):
-            if self.category_list.item(row).data(Qt.UserRole) == target:
-                self.category_list.setCurrentRow(row)
-                break
-        else:
-            self.category_list.setCurrentRow(0)
+        node = self._find_by_key(target)
+        if node is None:
+            node = self._find_by_key(ALL_ITEMS_KEY)
+        if node is not None:
+            ancestor = node.parent()
+            while ancestor is not None:
+                ancestor.setExpanded(True)
+                ancestor = ancestor.parent()
+            self.category_list.setCurrentItem(node)
         self.category_list.blockSignals(False)
-        self._on_category_selected(self.category_list.currentRow())
+        self._on_category_selected()
+
+    def _walk_category_items(self, item: Optional[QTreeWidgetItem]):
+        """Yield every tree item, breadth-first from the top level down."""
+        if item is None:
+            count = self.category_list.topLevelItemCount()
+            getter = self.category_list.topLevelItem
+        else:
+            count = item.childCount()
+            getter = item.child
+        for index in range(count):
+            child = getter(index)
+            yield child
+            yield from self._walk_category_items(child)
+
+    def _capture_expansion(self) -> Dict[str, bool]:
+        """Remember which dropdown nodes are open, keyed by their filter key."""
+        state: Dict[str, bool] = {}
+        for item in self._walk_category_items(None):
+            key = item.data(0, Qt.UserRole)
+            if key:
+                state[key] = item.isExpanded()
+        return state
+
+    def _find_by_key(self, key: str) -> Optional[QTreeWidgetItem]:
+        for item in self._walk_category_items(None):
+            if item.data(0, Qt.UserRole) == key:
+                return item
+        return None
 
     def _selected_category(self) -> str:
         item = self.category_list.currentItem()
-        return item.data(Qt.UserRole) if item else ALL_ITEMS_KEY
+        if item is None:
+            return ALL_ITEMS_KEY
+        key = item.data(0, Qt.UserRole)
+        if not key or key == EQ_GROUP_KEY:
+            return ALL_ITEMS_KEY
+        return key
 
-    def _on_category_selected(self, row: int) -> None:
-        item = self.category_list.item(row)
-        key = item.data(Qt.UserRole) if item else ALL_ITEMS_KEY
+    def _category_display(self, category: Optional[str]) -> Optional[str]:
+        """Human-readable label for the status bar."""
+        if not category or category == ALL_ITEMS_KEY:
+            return None
+        if category == FAVORITES_KEY:
+            return "All Favorites"
+        if category == WIKI_ALL_KEY:
+            return "All Wiki Items"
+        if category.startswith(EQ_PREFIX):
+            return " - ".join(category.split(":")[1:])
+        return category
+
+    def _on_category_selected(self, current: Optional[QTreeWidgetItem] = None,
+                              previous: Optional[QTreeWidgetItem] = None) -> None:
+        item = current if current is not None else self.category_list.currentItem()
+        if item is None:
+            return
+        key = item.data(0, Qt.UserRole)
+        if not key or key == EQ_GROUP_KEY:
+            # Group and header rows only open or close; keep the active filter.
+            if previous is not None:
+                self.category_list.setCurrentItem(previous)
+            return
         self.settings.setValue("category", key)
         self._maybe_download_wiki_icons()
         self.apply_query()
+
+    def _on_category_clicked(self, item: QTreeWidgetItem, column: int) -> None:
+        """Clicking a dropdown row toggles it; a selectable parent opens its
+        sub-options so the variants are revealed."""
+        if item.childCount() == 0:
+            return
+        key = item.data(0, Qt.UserRole)
+        if not key or key == EQ_GROUP_KEY:
+            item.setExpanded(not item.isExpanded())
+        else:
+            item.setExpanded(True)
 
     def _maybe_download_wiki_icons(self) -> None:
         """Once per session, fetch all wiki item photos in the background."""
@@ -453,16 +533,17 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ querying --
     def _visible_items(self) -> List[Dict[str, Any]]:
         category = self._selected_category()
-        if category in WIKI_KEYS:
-            items = self._wiki_items
-            if category == WIKI_DROPS_KEY:
-                items = [i for i in items if (i.get("wiki") or {}).get("drops")]
-            elif category == WIKI_CRATES_KEY:
-                items = [i for i in items
-                         if (i.get("wiki") or {}).get("crates")]
-        elif category == FAVORITES_KEY:
+        if category == FAVORITES_KEY:
             items = [i for i in self._all_items + self._wiki_items
                      if i.get("favorite")]
+        elif category == WIKI_ALL_KEY:
+            items = self._wiki_items
+        elif category and category.startswith(EQ_PREFIX):
+            parts = category.split(":")
+            items = [i for i in self._wiki_items
+                     if i.get("category") == parts[1]]
+            if len(parts) == 3:
+                items = [i for i in items if i.get("section") == parts[2]]
         elif category not in (ALL_ITEMS_KEY, None):
             items = [i for i in self._all_items if i.get("category") == category]
         else:
@@ -477,14 +558,15 @@ class MainWindow(QMainWindow):
         visible = self._visible_items()
         self.inventory_view.setItems(visible)
         category = self._selected_category()
-        if category in WIKI_KEYS:
+        if category == WIKI_ALL_KEY or (category
+                                        and category.startswith(EQ_PREFIX)):
             total = len(self._wiki_items)
         else:
             total = len(self._all_items)
+        display = self._category_display(category)
         self.status_label.setText(
             f"Showing {len(visible):,} of {total:,} items"
-            + (f" in “{category}”"
-               if category not in (ALL_ITEMS_KEY, None) else "")
+            + (f" in “{display}”" if display else "")
         )
         if self._selected_item:
             refreshed = next(

@@ -125,3 +125,42 @@ class TestAggregates:
     def test_facet_values(self):
         assert set(filters.facet_values(SAMPLE, "rarity")) == \
             {"Ultra Rare", "Rare"}
+    def test_equipment_groups_sorts_by_count(self):
+        wiki_items = [
+            make_item(category="Body", section="Body"),
+            make_item(category="Body", section="Body"),
+            make_item(category="Hat", section="Hat"),
+            make_item(category="Weapon", section="Shattergun"),
+        ]
+        groups = filters.equipment_groups(wiki_items)
+        # Body (2) first, then Hat (1) and Weapon (1) alphabetically.
+        assert [g[0] for g in groups] == ["Body", "Hat", "Weapon"]
+        assert groups[0][1] == 2
+
+    def test_equipment_groups_weapon_variants(self):
+        wiki_items = [
+            make_item(category="Weapon", section="Shattergun"),
+            make_item(category="Weapon", section="Shattergun"),
+            make_item(category="Weapon", section="Rocket"),
+        ]
+        groups = filters.equipment_groups(wiki_items)
+        weapon = next(g for g in groups if g[0] == "Weapon")
+        assert weapon[1] == 3
+        assert weapon[2] == [("Shattergun", 2), ("Rocket", 1)]
+
+    def test_equipment_groups_flat_type_has_no_variants(self):
+        wiki_items = [
+            make_item(category="Body", section="Body"),
+            make_item(category="Hat", section="Hat"),
+        ]
+        groups = filters.equipment_groups(wiki_items)
+        for type_name, _count, variants in groups:
+            assert variants == []
+
+    def test_equipment_groups_skips_uncategorised(self):
+        wiki_items = [
+            make_item(category="Body", section="Body"),
+            make_item(category=None, section=None),
+        ]
+        groups = filters.equipment_groups(wiki_items)
+        assert [g[0] for g in groups] == ["Body"]

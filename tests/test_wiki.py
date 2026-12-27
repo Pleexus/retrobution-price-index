@@ -153,3 +153,34 @@ def test_flat_details_layout_is_supported():
     entry = lookup["disco bomb"][0]
     assert entry["description"] == "Throw the Boogie Man's Disco Bombs."
     assert entry["drops"]
+
+
+def test_icon_url_hash_icon_uses_icons_bucket():
+    assert wiki._icon_url("abc123.png") == \
+        "https://fusionfall.wiki/icons/abc123.png"
+
+
+def test_icon_url_slash_icon_uses_site_root():
+    # UI/EP art is stored as a site-relative path, not in the /icons bucket.
+    assert wiki._icon_url("/ui/ep/ep_big_18.png") == \
+        "https://fusionfall.wiki/ui/ep/ep_big_18.png"
+
+
+def test_icon_rel_path_normalises_leading_slash():
+    from app import config
+    path = wiki._icon_rel_path("/ui/ep/ep_big_18.png")
+    # Must stay under the cache dir (not escape to the drive root) and keep
+    # the nested ui/ep structure.
+    assert path.is_relative_to(config.WIKI_ICON_DIR)
+    assert path.relative_to(config.WIKI_ICON_DIR).as_posix() == \
+        "ui/ep/ep_big_18.png"
+
+
+def test_icon_rel_path_hash_icon_unchanged():
+    from app import config
+    path = wiki._icon_rel_path("abc123.png")
+    assert path == config.WIKI_ICON_DIR / "abc123.png"
+
+
+def test_icon_local_path_missing_returns_none():
+    assert wiki.icon_local_path("does-not-exist-xyz.png") is None
