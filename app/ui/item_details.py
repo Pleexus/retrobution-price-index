@@ -186,6 +186,19 @@ class ItemDetailsPanel(QFrame):
                         line += f" [{d['area']}]"
                     lines.append(line)
                 rows.append(("MONSTER DROP", "<br>".join(lines), "html"))
+            mission = wiki.get("mission") or []
+            if mission:
+                lines = []
+                for d in mission:
+                    line = _icon_html(d.get("icon")) + f"{d.get('name')}"
+                    prob = d.get("boy_probability")
+                    if prob is not None:
+                        line += f" - {prob * 100:.2f}% (boys)"
+                    prob = d.get("girl_probability")
+                    if prob is not None:
+                        line += f" / {prob * 100:.2f}% (girls)"
+                    lines.append(line)
+                rows.append(("MISSION CRATE DROP", "<br>".join(lines), "html"))
             crates = wiki.get("crates") or []
             if crates:
                 lines = []
