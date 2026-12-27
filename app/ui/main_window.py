@@ -508,19 +508,22 @@ class MainWindow(QMainWindow):
         # Wearable gear is nested under a "Clothing" dropdown pinned first;
         # every other equipment type follows in count order.
         clothing = [(t, c, v) for t, c, v in groups if t in CLOTHING_TYPES]
-        others = [(t, c, v) for t, c, v in groups if t not in CLOTHING_TYPES]
+        # CRATE is pinned last, below every other equipment type.
+        others = [(t, c, v) for t, c, v in groups
+                  if t not in CLOTHING_TYPES and t != "CRATE"]
+        others += [(t, c, v) for t, c, v in groups if t == "CRATE"]
         if clothing:
             cnode = add_group(cat_node, "Clothing", CLOTHING_GROUP_KEY)
             for type_name, count, variants in clothing:
                 _add_type(cnode, type_name, count, variants)
-            cnode.setExpanded(expanded.get(CLOTHING_GROUP_KEY, True))
+            cnode.setExpanded(expanded.get(CLOTHING_GROUP_KEY, False))
         for type_name, count, variants in others:
             _add_type(cat_node, type_name, count, variants)
-        cat_node.setExpanded(expanded.get(EQ_GROUP_KEY, True))
+        cat_node.setExpanded(expanded.get(EQ_GROUP_KEY, False))
 
         # Parent tabs start open unless the user collapsed them earlier.
-        price_group.setExpanded(expanded.get(PRICE_GUIDE_KEY, True))
-        wiki_group.setExpanded(expanded.get(WIKI_GROUP_KEY, True))
+        price_group.setExpanded(expanded.get(PRICE_GUIDE_KEY, False))
+        wiki_group.setExpanded(expanded.get(WIKI_GROUP_KEY, False))
 
         # Restore or set default selection, expanding ancestors as needed.
         target = selected_key or self.settings.value("category", ALL_ITEMS_KEY)
@@ -528,11 +531,19 @@ class MainWindow(QMainWindow):
         if node is None:
             node = self._find_by_key(ALL_ITEMS_KEY)
         if node is not None:
-            ancestor = node.parent()
-            while ancestor is not None:
-                ancestor.setExpanded(True)
-                ancestor = ancestor.parent()
+            # Select without opening ancestors: all dropdowns start collapsed
+            # so the sidebar launches tidy. The user expands them on demand.
             self.category_list.setCurrentItem(node)
+            # Qt reopens ancestors while settling the current item, and the
+            # icon worker can trigger further rebuilds, so collapse the
+            # dropdown parents once the event loop is idle instead of inline.
+            QTimer.singleShot(0, self._collapse_dropdowns)
+
+    def _collapse_dropdowns(self) -> None:
+        """Close every non-selectable dropdown parent (used at startup)."""
+        for group in self._walk_category_items(None):
+            if group.data(0, Qt.UserRole) in GROUP_KEYS:
+                group.setExpanded(False)
         self.category_list.blockSignals(False)
         self._on_category_selected()
 
