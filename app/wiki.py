@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -86,11 +87,42 @@ def _detail_chunks(items: List[Dict[str, Any]]) -> List[int]:
     return sorted(chunks)
 
 
-def fetch_wiki_payload(force_remote: bool = False) -> Dict[str, Any]:
+def cache_age_hours() -> Optional[float]:
+    """Age of the local wiki cache in hours, or None when absent/unreadable."""
+    cache_path: Path = config.WIKI_CACHE_PATH
+    if not cache_path.exists():
+        return None
+    try:
+        mtime = cache_path.stat().st_mtime
+    except OSError:
+        return None
+    return (time.time() - mtime) / 3600.0
+
+
+def needs_refresh(force_remote: bool = False) -> bool:
+    """Whether a manual sync should refetch the wiki.
+
+    Refetching costs 1 index request plus ~29 chunk requests, so it is
+    rate-limited to at most once per WIKI_CACHE_MAX_AGE_HOURS. A stale
+    cache is still used when a refresh would be too costly or has just
+    run, so the caller never stalls.
+    """
+    if force_remote:
+        return True
+    age = cache_age_hours()
+    if age is None:
+        return True
+    return age >= config.WIKI_CACHE_MAX_AGE_HOURS
+
+
+def fetch_wiki_payload(force_remote: bool = False,
+                       deadline: Optional[float] = None) -> Dict[str, Any]:
     """Return {"schema", "items": [...], "details": {record_id: {...}}}.
 
     Cached locally. Detail files are fetched in parallel and trimmed to
-    the fields the app displays.
+    the fields the app displays. ``deadline`` is an optional wall-clock
+    time after which chunk fetching stops and whatever was retrieved is
+    kept, so a slow wiki cannot stall the whole sync.
     """
     import threading
     from concurrent.futures import ThreadPoolExecutor
@@ -119,6 +151,9 @@ def fetch_wiki_payload(force_remote: bool = False) -> Dict[str, Any]:
     lock = threading.Lock()
 
     def _fetch_chunk(chunk: int) -> None:
+        if deadline is not None and time.time() > deadline:
+            log.info("Wiki detail deadline reached; skipping chunk %s", chunk)
+            return
         url = _DETAIL_URL.format(chunk=chunk)
         try:
             resp = session.get(url, timeout=config.HTTP_TIMEOUT_SECONDS)

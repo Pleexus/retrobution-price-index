@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -123,10 +124,20 @@ class SyncWorker(QObject):
             # Best-effort wiki enrichment (drops + crate chances). Never
             # fatal: the inventory itself is already stored at this point.
             wiki_matches = 0
+            wiki_note = ""
             try:
                 from app import wiki
 
-                payload = wiki.fetch_wiki_payload()
+                # Rate-limit wiki refreshes: only refetch when the cache is
+                # older than the configured age, and cap the whole fetch so a
+                # slow wiki cannot stall the sync (it keeps the cached data).
+                if wiki.needs_refresh():
+                    deadline = time.time() + config.WIKI_REFRESH_TIMEOUT_SECONDS
+                    payload = wiki.fetch_wiki_payload(deadline=deadline)
+                    wiki_note = "wiki refreshed"
+                else:
+                    payload = wiki.fetch_wiki_payload()
+                    wiki_note = "wiki cached"
                 lookup = wiki.build_lookup(payload)
                 matches = wiki.enrich_items(self._db.get_all_items(), lookup)
                 for item_id, summary in matches.items():
@@ -140,7 +151,8 @@ class SyncWorker(QObject):
 
             self.finished.emit({"stats": stats, "status": status,
                                 "count": len(items),
-                                "wiki_matches": wiki_matches})
+                                "wiki_matches": wiki_matches,
+                                "wiki_note": wiki_note})
         except SourceUnavailableError as exc:
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001
@@ -735,8 +747,11 @@ class MainWindow(QMainWindow):
         self.refresh_btn.setEnabled(True)
         self.refresh_btn.setText("⟳ Refresh Inventory")
         wiki_matches = result.get("wiki_matches", 0)
-        wiki_note = (f"\nWiki data matched: {wiki_matches:,} items" 
-                     if wiki_matches else "")
+        src = result.get("wiki_note") or ""
+        detail = f" ({src})" if src else ""
+        wiki_note = (f"\nWiki data matched: {wiki_matches:,} items{detail}"
+                     if wiki_matches else
+                     (f"\nWiki: {src}" if src else ""))
         self.status_label.setText(
             f"Sync complete: +{stats['added']} new, "
             f"~{stats['updated']} updated, -{stats['removed']} removed."

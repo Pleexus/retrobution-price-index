@@ -80,6 +80,11 @@ USER_AGENT = (
 HTTP_TIMEOUT_SECONDS = 60
 HTTP_RETRIES = 3
 HTTP_RETRY_BACKOFF_SECONDS = 2.0
+# A wiki cache older than this is refreshed on manual sync. The wiki adds
+# new items occasionally; 24h keeps refreshes cheap without going stale.
+WIKI_CACHE_MAX_AGE_HOURS = 24
+# Hard ceiling on a wiki refresh so a slow wiki cannot stall the whole sync.
+WIKI_REFRESH_TIMEOUT_SECONDS = 45.0
 
 # UI settings
 WINDOW_TITLE = "RETROBUTION PRICE INDEX"
