@@ -1,0 +1,210 @@
+"""FusionFall wiki integration.
+
+Fetches item data (drops, crate chances, descriptions) from the
+fusionfall.wiki JSON API and enriches cached inventory items with it.
+
+The wiki exposes a static JSON API:
+  /data/retrobution/index/items.json       – index of all items
+  /data/retrobution/items/{typeId}.json    – per-type detail records
+
+Detail records contain, among other fields:
+  sources          -> [{kind: "mob", mob: {...}, boyProbability, ...}, ...]
+  containingCrates -> [{ref: {...}, boyProbability, ...}, ...]
+
+All data is cached locally in data/wiki_cache.json so the app works
+offline and never hammers the wiki on every launch.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import requests
+
+from app import config
+from app.data_processor import normalize_name
+
+log = logging.getLogger(__name__)
+
+_WIKI_BASE = "https://fusionfall.wiki/data/retrobution"
+_INDEX_URL = f"{_WIKI_BASE}/index/items.json"
+_DETAIL_URL = f"{_WIKI_BASE}/items/{{type_id}}.json"
+_ITEM_PAGE_URL = "https://fusionfall.wiki/retrobution/items/{route_id}"
+
+
+class WikiUnavailableError(RuntimeError):
+    """Raised when the wiki data could not be retrieved."""
+
+
+def _get_json(url: str) -> Any:
+    resp = requests.get(
+        url,
+        timeout=config.HTTP_TIMEOUT_SECONDS,
+        headers={"User-Agent": config.USER_AGENT},
+    )
+    resp.raise_for_status()
+    data = json.loads(resp.text)
+    # The wiki SPA returns its HTML shell for unknown routes; detect that.
+    if isinstance(data, str):
+        raise WikiUnavailableError(f"Not JSON at {url}")
+    return data
+
+
+def fetch_wiki_payload(force_remote: bool = False) -> Dict[str, Any]:
+    """Return {"items": [...], "details": {typeId: {...}}}, cached locally."""
+    cache_path: Path = config.WIKI_CACHE_PATH
+    if not force_remote and cache_path.exists():
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if cached.get("items"):
+                log.info("Wiki cache hit (%d items)", len(cached["items"]))
+                return cached
+        except (json.JSONDecodeError, OSError):
+            log.warning("Wiki cache unreadable; refetching")
+
+    items = _get_json(_INDEX_URL)
+    if not isinstance(items, list) or not items:
+        raise WikiUnavailableError("Wiki item index was empty or malformed")
+
+    type_ids = sorted({item.get("typeId") for item in items
+                       if item.get("typeId") is not None})
+    details: Dict[str, Any] = {}
+    for type_id in type_ids:
+        url = _DETAIL_URL.format(type_id=type_id)
+        try:
+            detail = _get_json(url)
+            if isinstance(detail, dict):
+                details[str(type_id)] = detail
+        except (requests.RequestException, WikiUnavailableError,
+                json.JSONDecodeError) as exc:
+            # Some typeIds have no detail file (SPA fallback); that's fine.
+            log.info("No wiki detail file for typeId %s (%s)", type_id, exc)
+
+    payload = {"items": items, "details": details}
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(payload, ensure_ascii=False),
+                              encoding="utf-8")
+    except OSError:
+        log.warning("Could not write wiki cache to %s", cache_path)
+
+    log.info("Wiki fetched: %d items, %d detail sets", len(items), len(details))
+    return payload
+
+
+def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Condense one wiki 'sources' entry into a display-friendly record."""
+    kind = source.get("kind")
+    if kind == "mob":
+        mob = source.get("mob") or {}
+        name = mob.get("name")
+        if not name:
+            return None
+        return {
+            "kind": "monster",
+            "name": name,
+            "boy_probability": source.get("boyProbability"),
+            "girl_probability": source.get("girlProbability"),
+            "area": source.get("areaZone"),
+        }
+    if kind == "mission-crate":
+        mission = source.get("mission") or {}
+        npc = source.get("npc") or {}
+        name = mission.get("name") or npc.get("name")
+        if not name:
+            return None
+        return {
+            "kind": "mission",
+            "name": name,
+            "boy_probability": source.get("boyProbability"),
+            "girl_probability": source.get("girlProbability"),
+            "area": source.get("areaZone"),
+        }
+    return None
+
+
+def _summarize_crate(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    ref = entry.get("ref") or {}
+    name = ref.get("name")
+    if not name:
+        return None
+    return {
+        "name": name,
+        "boy_probability": entry.get("boyProbability"),
+        "girl_probability": entry.get("girlProbability"),
+    }
+
+
+def build_lookup(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """Map normalized item name -> list of wiki summaries.
+
+    Multiple wiki items can share a name (different levels/types); the
+    matcher below disambiguates by level.
+    """
+    lookup: Dict[str, List[Dict[str, Any]]] = {}
+    for item in payload.get("items", []):
+        name = item.get("name")
+        if not name:
+            continue
+        key = normalize_name(name)
+        if not key:
+            continue
+
+        detail = (payload.get("details", {})
+                  .get(str(item.get("typeId")), {})
+                  .get(item.get("id"), {}))
+
+        sources = [_summarize_source(s)
+                   for s in detail.get("sources", []) if isinstance(s, dict)]
+        sources = [s for s in sources if s]
+        crates = [_summarize_crate(c)
+                  for c in detail.get("containingCrates", [])
+                  if isinstance(c, dict)]
+        crates = [c for c in crates if c]
+
+        route_id = item.get("routeId")
+        summary = {
+            "wiki_id": item.get("id"),
+            "name": name,
+            "level": item.get("requiredLevel") or item.get("contentLevel"),
+            "rarity": item.get("rarity"),
+            "description": detail.get("description") or item.get("description"),
+            "drops": sources,
+            "crates": crates,
+            "url": _ITEM_PAGE_URL.format(route_id=route_id) if route_id else None,
+        }
+        lookup.setdefault(key, []).append(summary)
+    return lookup
+
+
+def pick_best_match(candidates: List[Dict[str, Any]],
+                    level: Optional[int]) -> Optional[Dict[str, Any]]:
+    """Choose the wiki record that best fits an inventory item."""
+    if not candidates:
+        return None
+    if level is not None:
+        for candidate in candidates:
+            if candidate.get("level") == level:
+                return candidate
+    return candidates[0]
+
+
+def enrich_items(db_items: List[Dict[str, Any]],
+                 lookup: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Match DB items to wiki summaries by name (+ level).
+
+    Returns {item_id: wiki_summary} for the matches found.
+    """
+    matches: Dict[str, Any] = {}
+    for item in db_items:
+        key = normalize_name(item.get("name") or "")
+        candidates = lookup.get(key)
+        if not candidates:
+            continue
+        best = pick_best_match(candidates, item.get("level"))
+        if best:
+            matches[item.get("id")] = best
+    log.info("Wiki matched %d of %d items", len(matches), len(db_items))
+    return matches

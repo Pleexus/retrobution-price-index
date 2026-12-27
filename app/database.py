@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS sync_meta (
     key   TEXT PRIMARY KEY,
     value TEXT
 );
+
+CREATE TABLE IF NOT EXISTS wiki_info (
+    item_id   TEXT PRIMARY KEY,
+    wiki_json TEXT NOT NULL
+);
 """
 
 _ITEM_COLUMNS = (
@@ -128,6 +133,37 @@ class InventoryDatabase:
                 "UPDATE items SET favorite = ? WHERE id = ?",
                 (1 if favorite else 0, item_id),
             )
+
+    # -- wiki enrichment ------------------------------------------------------
+    def set_wiki(self, item_id: str, wiki_json: str) -> None:
+        with self.transaction() as conn:
+            conn.execute(
+                "INSERT INTO wiki_info(item_id, wiki_json) VALUES(?, ?) "
+                "ON CONFLICT(item_id) DO UPDATE SET wiki_json = excluded.wiki_json",
+                (item_id, wiki_json),
+            )
+
+    def get_wiki(self, item_id: str) -> Optional[Dict[str, Any]]:
+        import json
+
+        row = self._conn.execute(
+            "SELECT wiki_json FROM wiki_info WHERE item_id = ?", (item_id,)
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row["wiki_json"])
+        except json.JSONDecodeError:
+            return None
+
+    def clear_wiki_missing(self, known_ids: set) -> int:
+        """Drop wiki rows whose item no longer exists. Returns removed count."""
+        with self.transaction() as conn:
+            rows = conn.execute("SELECT item_id FROM wiki_info").fetchall()
+            stale = [r["item_id"] for r in rows if r["item_id"] not in known_ids]
+            for item_id in stale:
+                conn.execute("DELETE FROM wiki_info WHERE item_id = ?", (item_id,))
+        return len(stale)
 
     def sync_items(self, items: Iterable[Dict[str, Any]]) -> Dict[str, int]:
         """Upsert the full item set, returning {added, updated, removed}.

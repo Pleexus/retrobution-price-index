@@ -141,6 +141,42 @@ class ItemDetailsPanel(QFrame):
              f"{item.get('source_sheet')}!{item.get('source_cell')}"
              if item.get("source_sheet") else None),
         ]
+        # FusionFall wiki enrichment (drops + crate chances), if available.
+        wiki = item.get("wiki")
+        if isinstance(wiki, dict):
+            if wiki.get("description"):
+                rows.append(("DESCRIPTION", wiki["description"]))
+            drops = wiki.get("drops") or []
+            if drops:
+                lines = []
+                for d in drops:
+                    line = f"{d.get('name')} ({d.get('kind')})"
+                    prob = d.get("boy_probability")
+                    if prob is not None:
+                        line += f" - {prob * 100:.1f}% (boys)"
+                    prob = d.get("girl_probability")
+                    if prob is not None:
+                        line += f" / {prob * 100:.1f}% (girls)"
+                    if d.get("area"):
+                        line += f" [{d['area']}]"
+                    lines.append(line)
+                rows.append(("DROPS FROM", "\n".join(lines)))
+            crates = wiki.get("crates") or []
+            if crates:
+                lines = []
+                for c in crates:
+                    line = c.get("name") or "crate"
+                    prob = c.get("boy_probability")
+                    if prob is not None:
+                        line += f" - {prob * 100:.1f}% (boys)"
+                    prob = c.get("girl_probability")
+                    if prob is not None:
+                        line += f" / {prob * 100:.1f}% (girls)"
+                    lines.append(line)
+                rows.append(("CONTAINING CRATES", "\n".join(lines)))
+            if wiki.get("url"):
+                rows.append(("WIKI", f"<a href=\"{wiki['url']}\">{wiki['url']}</a>", True))
+
         # _rebuild_grid removes the previous widgets and re-adds them.
         self._rebuild_grid(rows)
 
@@ -165,7 +201,9 @@ class ItemDetailsPanel(QFrame):
                 widget.deleteLater()
 
         row = 0
-        for label_text, value in rows:
+        for entry in rows:
+            label_text, value = entry[0], entry[1]
+            is_link = len(entry) > 2 and entry[2]
             if value in (None, "", []):
                 continue
             label = QLabel(str(label_text))
@@ -174,6 +212,11 @@ class ItemDetailsPanel(QFrame):
             value_label.setObjectName("detailValue")
             value_label.setWordWrap(True)
             value_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            if is_link:
+                value_label.setTextFormat(Qt.RichText)
+                value_label.setOpenExternalLinks(True)
+                value_label.setTextInteractionFlags(
+                    Qt.LinksAccessibleByMouse | Qt.TextSelectableByMouse)
             self._grid.addWidget(label, row, 0, Qt.AlignTop)
             self._grid.addWidget(value_label, row, 1)
             row += 1

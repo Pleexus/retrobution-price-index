@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -60,8 +61,28 @@ class SyncWorker(QObject):
             stats = self._db.sync_items(items)
             self._db.set_meta("source_status", "Online" if not from_cache
                               else "cached (offline)")
+
+            # Best-effort wiki enrichment (drops + crate chances). Never
+            # fatal: the inventory itself is already stored at this point.
+            wiki_matches = 0
+            try:
+                from app import wiki
+
+                payload = wiki.fetch_wiki_payload()
+                lookup = wiki.build_lookup(payload)
+                matches = wiki.enrich_items(self._db.get_all_items(), lookup)
+                for item_id, summary in matches.items():
+                    self._db.set_wiki(item_id, json.dumps(summary,
+                                                           ensure_ascii=False))
+                known = {i["id"] for i in self._db.get_all_items()}
+                self._db.clear_wiki_missing(known)
+                wiki_matches = len(matches)
+            except Exception:  # noqa: BLE001
+                log.warning("Wiki enrichment skipped", exc_info=True)
+
             self.finished.emit({"stats": stats, "status": status,
-                                "count": len(items)})
+                                "count": len(items),
+                                "wiki_matches": wiki_matches})
         except SourceUnavailableError as exc:
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001
@@ -376,6 +397,13 @@ class MainWindow(QMainWindow):
         item = next((i for i in self._all_items if i.get("id") == item_id), None)
         self._selected_item = item
         self.inventory_view.setSelected(item_id)
+        if item is not None:
+            try:
+                item["wiki"] = self.db.get_wiki(item_id)
+            except Exception:  # noqa: BLE001
+                log.warning("Wiki lookup failed for %s", item_id,
+                            exc_info=True)
+                item["wiki"] = None
         self.details_panel.setItem(item)
 
     def toggle_favorite(self, item_id: str, favorite: bool) -> None:
@@ -419,6 +447,9 @@ class MainWindow(QMainWindow):
         self._load_from_db()
         self.refresh_btn.setEnabled(True)
         self.refresh_btn.setText("⟳ Refresh Inventory")
+        wiki_matches = result.get("wiki_matches", 0)
+        wiki_note = (f"\nWiki data matched: {wiki_matches:,} items" 
+                     if wiki_matches else "")
         self.status_label.setText(
             f"Sync complete: +{stats['added']} new, "
             f"~{stats['updated']} updated, -{stats['removed']} removed."
@@ -430,6 +461,7 @@ class MainWindow(QMainWindow):
             f"Updated items: {stats['updated']}\n"
             f"Removed items: {stats['removed']}\n"
             f"Total items now: {len(self._all_items):,}"
+            f"{wiki_note}"
         )
 
     def _on_sync_failed(self, message: str) -> None:
