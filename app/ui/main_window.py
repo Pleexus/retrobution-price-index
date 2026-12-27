@@ -495,30 +495,27 @@ class MainWindow(QMainWindow):
         # a nested sub-dropdown (Shattergun, Rocket, Rifle, ...).
         cat_node = add_group(wiki_group, "Category", EQ_GROUP_KEY)
         groups = equipment_groups(self._wiki_items)
-        for type_name, count, variants in groups:
-            if type_name in CLOTHING_TYPES:
-                continue
-            node = add_entry(cat_node, f"{type_name}  ({count:,})",
+
+        def _add_type(parent, type_name, count, variants):
+            node = add_entry(parent, f"{type_name}  ({count:,})",
                              f"{EQ_PREFIX}{type_name}")
             for display, vcount in variants:
                 add_entry(node, f"{display}  ({vcount:,})",
                           f"{EQ_PREFIX}{type_name}:{display}")
             if variants:
                 node.setExpanded(expanded.get(f"{EQ_PREFIX}{type_name}", False))
-        # Wearable gear is nested under a single "Clothing" dropdown.
+
+        # Wearable gear is nested under a "Clothing" dropdown pinned first;
+        # every other equipment type follows in count order.
         clothing = [(t, c, v) for t, c, v in groups if t in CLOTHING_TYPES]
+        others = [(t, c, v) for t, c, v in groups if t not in CLOTHING_TYPES]
         if clothing:
             cnode = add_group(cat_node, "Clothing", CLOTHING_GROUP_KEY)
             for type_name, count, variants in clothing:
-                node = add_entry(cnode, f"{type_name}  ({count:,})",
-                                 f"{EQ_PREFIX}{type_name}")
-                for display, vcount in variants:
-                    add_entry(node, f"{display}  ({vcount:,})",
-                              f"{EQ_PREFIX}{type_name}:{display}")
-                if variants:
-                    node.setExpanded(
-                        expanded.get(f"{EQ_PREFIX}{type_name}", False))
+                _add_type(cnode, type_name, count, variants)
             cnode.setExpanded(expanded.get(CLOTHING_GROUP_KEY, True))
+        for type_name, count, variants in others:
+            _add_type(cat_node, type_name, count, variants)
         cat_node.setExpanded(expanded.get(EQ_GROUP_KEY, True))
 
         # Parent tabs start open unless the user collapsed them earlier.
