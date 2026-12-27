@@ -513,7 +513,9 @@ class MainWindow(QMainWindow):
                   if t not in CLOTHING_TYPES and t != "CRATE"]
         others += [(t, c, v) for t, c, v in groups if t == "CRATE"]
         if clothing:
-            cnode = add_group(cat_node, "Clothing", CLOTHING_GROUP_KEY)
+            total = sum(c for _, c, _ in clothing)
+            cnode = add_group(cat_node, f"Clothing  ({total:,})",
+                              CLOTHING_GROUP_KEY)
             for type_name, count, variants in clothing:
                 _add_type(cnode, type_name, count, variants)
             cnode.setExpanded(expanded.get(CLOTHING_GROUP_KEY, False))
@@ -915,7 +917,9 @@ class MainWindow(QMainWindow):
         box.setText(
             "<h3 style='margin-bottom:4px;'>RETROBUTION PRICE INDEX</h3>"
             "<p style='margin-top:0;'>FusionFall Retrobution community "
-            "price guide, synced from the public spreadsheet.</p>"
+            "price guide, synced from the public spreadsheet and enriched "
+            "with monster drops, crate chances and vendors from the "
+            "fusionfall.wiki item database.</p>"
             "<p><b>Maintainers:</b><br>"
             "Captain&nbsp;Wise<br>Jman<br>AgentAbyys</p>"
             "<p><b>Developer:</b> Dead&nbsp;Pixel - "
