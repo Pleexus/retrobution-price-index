@@ -125,6 +125,7 @@ class SyncWorker(QObject):
             # fatal: the inventory itself is already stored at this point.
             wiki_matches = 0
             wiki_note = ""
+            wiki_total = 0
             try:
                 from app import wiki
 
@@ -146,12 +147,14 @@ class SyncWorker(QObject):
                 known = {i["id"] for i in self._db.get_all_items()}
                 self._db.clear_wiki_missing(known)
                 wiki_matches = len(matches)
+                wiki_total = len(payload)
             except Exception:  # noqa: BLE001
                 log.warning("Wiki enrichment skipped", exc_info=True)
 
             self.finished.emit({"stats": stats, "status": status,
                                 "count": len(items),
                                 "wiki_matches": wiki_matches,
+                                "wiki_total": wiki_total,
                                 "wiki_note": wiki_note})
         except SourceUnavailableError as exc:
             self.failed.emit(str(exc))
@@ -748,10 +751,15 @@ class MainWindow(QMainWindow):
         self.refresh_btn.setText("⟳ Refresh Inventory")
         wiki_matches = result.get("wiki_matches", 0)
         src = result.get("wiki_note") or ""
+        total = result.get("wiki_total", 0)
         detail = f" ({src})" if src else ""
-        wiki_note = (f"\nWiki data matched: {wiki_matches:,} items{detail}"
-                     if wiki_matches else
-                     (f"\nWiki: {src}" if src else ""))
+        if wiki_matches:
+            wiki_note = (f"\nWiki matched {wiki_matches:,} of "
+                         f"{len(self._all_items):,} price guide items"
+                         f"\n{total:,} items available under "
+                         f"ALL ITEM DETAILS{detail}")
+        else:
+            wiki_note = f"\nWiki: {src}" if src else ""
         self.status_label.setText(
             f"Sync complete: +{stats['added']} new, "
             f"~{stats['updated']} updated, -{stats['removed']} removed."
