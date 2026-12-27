@@ -186,10 +186,9 @@ class ItemDetailsPanel(QFrame):
                         line += f" [{d['area']}]"
                     lines.append(line)
                 rows.append(("MONSTER DROP", "<br>".join(lines), "html"))
-            mission = wiki.get("mission") or []
-            if mission:
-                lines = []
-                for d in mission:
+            def _src_lines(entries, show_area=True):
+                out = []
+                for d in entries:
                     line = _icon_html(d.get("icon")) + f"{d.get('name')}"
                     prob = d.get("boy_probability")
                     if prob is not None:
@@ -197,8 +196,21 @@ class ItemDetailsPanel(QFrame):
                     prob = d.get("girl_probability")
                     if prob is not None:
                         line += f" / {prob * 100:.2f}% (girls)"
-                    lines.append(line)
-                rows.append(("MISSION CRATE DROP", "<br>".join(lines), "html"))
+                    if show_area and d.get("area"):
+                        line += f" [{d['area']}]"
+                    out.append(line)
+                return "<br>".join(out)
+
+            mission = wiki.get("mission") or []
+            if mission:
+                rows.append(("MISSION CRATE DROP", _src_lines(mission), "html"))
+            races = wiki.get("races") or []
+            if races:
+                rows.append(("RACE DROP", _src_lines(races), "html"))
+            starters = wiki.get("starters") or []
+            if starters:
+                rows.append(("STARTER DROP",
+                             _src_lines(starters, show_area=False), "html"))
             crates = wiki.get("crates") or []
             if crates:
                 lines = []

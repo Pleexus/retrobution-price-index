@@ -414,7 +414,10 @@ def _summarize_item(item: Dict[str, Any],
     vendors = [s for s in sources if s.get("kind") == "vendor"]
     drops = [s for s in sources if s.get("kind") == "monster"]
     mission = [s for s in sources
-               if s.get("kind") not in ("vendor", "monster")]
+               if s.get("kind") not in ("vendor", "monster", "race",
+                                        "creation")]
+    races = [s for s in sources if s.get("kind") == "race"]
+    starters = [s for s in sources if s.get("kind") == "creation"]
     crates = [_summarize_crate(c)
               for c in detail.get("containingCrates", [])
               if isinstance(c, dict)]
@@ -430,6 +433,8 @@ def _summarize_item(item: Dict[str, Any],
         "description": detail.get("description") or item.get("description"),
         "drops": drops,
         "mission": mission,
+        "races": races,
+        "starters": starters,
         "vendors": vendors,
         "crates": crates,
         "url": _ITEM_PAGE_URL.format(route_id=route_id) if route_id else None,
