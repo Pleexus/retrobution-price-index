@@ -476,7 +476,7 @@ class MainWindow(QMainWindow):
         add_entry(None, f"★ All Favorites  ({fav_count})", FAVORITES_KEY)
 
         # "PRICE GUIDE" dropdown parent: the price-guide inventory itself.
-        price_group = add_group(None, "PRICE GUIDE", PRICE_GUIDE_KEY)
+        price_group = add_group(None, "IN-DEMAND ITEM PRICES", PRICE_GUIDE_KEY)
         add_entry(price_group, f"All Items  ({len(self._all_items):,})",
                   ALL_ITEMS_KEY)
         for category, count in categories_with_counts(self._all_items):

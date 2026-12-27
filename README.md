@@ -73,7 +73,7 @@ interpreter.
   typing; combines with all filters.
 - **Dynamic filters** — Rarity, Trend, Demand and Price-range filters are
   generated from the actual data. The sidebar has two collapsible parent
-  groups, **PRICE GUIDE** (All Items plus each source category with counts)
+  groups, **IN-DEMAND ITEM PRICES** (All Items plus each source category with counts)
   and **ALL ITEM DETAILS** (All Wiki Items plus an expandable **Category**
   dropdown that groups items by equipment type - Body, Legs, Shoes, Weapon,
   Glasses, Hat, Backpack - with a weapon sub-dropdown for Shattergun, Rocket,
