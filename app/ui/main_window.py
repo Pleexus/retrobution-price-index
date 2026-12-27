@@ -100,6 +100,21 @@ class IconWorker(QObject):
             pass
 
 
+def _join_names(entries) -> str:
+    """Join wiki source/crate names into a single "; "-separated string."""
+    if not entries:
+        return ""
+    names = []
+    for e in entries:
+        if isinstance(e, dict):
+            n = e.get("name")
+            if n:
+                names.append(str(n))
+        elif e:
+            names.append(str(e))
+    return "; ".join(names)
+
+
 class SyncWorker(QObject):
     """Background worker: download -> parse -> store in SQLite."""
 
@@ -804,14 +819,23 @@ class MainWindow(QMainWindow):
             return
         try:
             fields = ["id", "name", "category", "section", "level", "rarity",
-                      "price_raw", "trend", "demand", "source_label",
-                      "source_value", "source_sheet", "source_cell"]
+                      "favorite", "price_raw", "trend", "demand",
+                      "source_label", "source_value", "source_sheet",
+                      "source_cell", "wiki_description", "wiki_drops",
+                      "wiki_vendors", "wiki_crates", "wiki_url"]
             with open(path, "w", newline="", encoding="utf-8") as fh:
                 writer = csv.DictWriter(fh, fieldnames=fields,
                                         extrasaction="ignore")
                 writer.writeheader()
                 for item in items:
-                    writer.writerow(item)
+                    row = dict(item)
+                    wiki = item.get("wiki") or {}
+                    row["wiki_description"] = wiki.get("description") or ""
+                    row["wiki_drops"] = _join_names(wiki.get("drops"))
+                    row["wiki_vendors"] = _join_names(wiki.get("vendors"))
+                    row["wiki_crates"] = _join_names(wiki.get("crates"))
+                    row["wiki_url"] = wiki.get("url") or ""
+                    writer.writerow(row)
             self.status_label.setText(f"Exported {len(items):,} items to {path}")
         except OSError as exc:
             QMessageBox.warning(self, "Export failed", str(exc))
