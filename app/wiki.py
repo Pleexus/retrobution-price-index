@@ -266,10 +266,6 @@ def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "girl_probability": source.get("girlProbability"),
             "area": source.get("areaZone"),
         }
-        if source.get("requiredScore") is not None:
-            entry["required_score"] = source["requiredScore"]
-        if source.get("requiredStars") is not None:
-            entry["required_stars"] = source["requiredStars"]
         return entry
     if kind == "code":
         ref = source.get("ref") or {}
