@@ -387,6 +387,11 @@ class MainWindow(QMainWindow):
     def _load_from_db(self) -> None:
         try:
             self._all_items = self.db.get_all_items()
+            for item in self._all_items:
+                try:
+                    item["wiki"] = self.db.get_wiki(item["id"])
+                except Exception:  # noqa: BLE001
+                    item["wiki"] = None
         except Exception:  # noqa: BLE001
             log.exception("Failed to read items from database")
             self._all_items = []
