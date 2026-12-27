@@ -814,6 +814,15 @@ class MainWindow(QMainWindow):
     # -------------------------------------------------------------- extras --
     def export_csv(self) -> None:
         items = self._visible_items()
+        matched = {str((i.get("wiki") or {}).get("name") or "").strip().lower()
+                   for i in items if i.get("wiki")}
+        # Wiki items that have no spreadsheet counterpart are not shown in a
+        # PRICE GUIDE view, so append them here to keep the export complete.
+        guide = self._selected_category()
+        if guide not in (WIKI_ALL_KEY,) and not (guide or "").startswith(EQ_PREFIX):
+            items = items + [w for w in self._wiki_items
+                             if str(w.get("name") or "").strip().lower()
+                             not in matched]
         if not items:
             QMessageBox.information(self, "Export", "Nothing to export.")
             return
