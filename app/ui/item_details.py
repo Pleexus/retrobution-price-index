@@ -185,7 +185,7 @@ class ItemDetailsPanel(QFrame):
                     if d.get("area"):
                         line += f" [{d['area']}]"
                     lines.append(line)
-                rows.append(("DROPS FROM", "<br>".join(lines), "html"))
+                rows.append(("MONSTER DROP", "<br>".join(lines), "html"))
             crates = wiki.get("crates") or []
             if crates:
                 lines = []
@@ -193,10 +193,10 @@ class ItemDetailsPanel(QFrame):
                     line = _icon_html(c.get("icon")) + (c.get("name") or "crate")
                     prob = c.get("boy_probability")
                     if prob is not None:
-                        line += f" - {prob * 100:.1f}% (boys)"
+                        line += f" - {prob * 100:.2f}% (boys)"
                     prob = c.get("girl_probability")
                     if prob is not None:
-                        line += f" / {prob * 100:.1f}% (girls)"
+                        line += f" / {prob * 100:.2f}% (girls)"
                     lines.append(line)
                 rows.append(("CONTAINING CRATES", "<br>".join(lines), "html"))
             if wiki.get("url"):
