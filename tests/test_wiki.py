@@ -109,6 +109,37 @@ def test_build_wiki_items_formats_buy_price():
     assert disco["price_raw"] == "$1,358"
 
 
+def test_build_wiki_items_player_price_wins_over_buy_price():
+    payload = _payload()
+    detail = payload["details"]["0"]["0-1"]
+    detail["playerPrice"] = 50000
+    detail["buyPrice"] = 1358
+    payload["items"][0]["buyPrice"] = 999
+    items = wiki.build_wiki_items(payload)
+    disco = next(i for i in items if i["name"] == "Disco Bomb")
+    assert disco["price_raw"] == "$50,000"
+
+
+def test_build_wiki_items_falls_back_to_buy_price():
+    payload = _payload()
+    detail = payload["details"]["0"]["0-1"]
+    detail["playerPrice"] = 0
+    detail["buyPrice"] = 2000
+    items = wiki.build_wiki_items(payload)
+    disco = next(i for i in items if i["name"] == "Disco Bomb")
+    assert disco["price_raw"] == "$2,000"
+
+
+def test_build_wiki_items_empty_when_no_price_available():
+    payload = _payload()
+    detail = payload["details"]["0"]["0-1"]
+    detail["playerPrice"] = 0
+    detail["buyPrice"] = 0
+    items = wiki.build_wiki_items(payload)
+    disco = next(i for i in items if i["name"] == "Disco Bomb")
+    assert disco["price_raw"] is None
+
+
 def test_detail_chunks_use_wiki_chunking():
     items = [
         {"typeId": 0, "itemId": 38},    # (0*10000+38)//250 = 0

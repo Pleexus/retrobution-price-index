@@ -184,6 +184,7 @@ class FilterBar(QFrame):
         self.setObjectName("filterBar")
         self._level_sync = False
         self._facets_set = False
+        self._market_filters = True
 
         root = QHBoxLayout(self)
         root.setContentsMargins(12, 8, 12, 8)
@@ -297,11 +298,28 @@ class FilterBar(QFrame):
         if self.level_min.value() > self.level_max.value():
             self.level_max.setValue(self.level_min.value())
 
+    def set_market_filters(self, show: bool) -> None:
+        """Show or hide the Trend and Demand combos.
+
+        Wiki items carry no trend/demand data, so those combos only apply
+        to the PRICE GUIDE categories. Selected values are preserved so
+        switching back restores the user's filters.
+        """
+        if show == self._market_filters:
+            return
+        self._market_filters = show
+        self.trend.setVisible(show)
+        self.demand.setVisible(show)
+
     def getState(self) -> FilterState:
         state = FilterState(
             rarities=[self.rarity.selected()] if self.rarity.selected() else (),
-            trends=[self.trend.selected()] if self.trend.selected() else (),
-            demands=[self.demand.selected()] if self.demand.selected() else (),
+            trends=([self.trend.selected()]
+                    if self._market_filters and self.trend.selected()
+                    else ()),
+            demands=([self.demand.selected()]
+                     if self._market_filters and self.demand.selected()
+                     else ()),
         )
         # A value sitting at the widget's minimum/maximum means "no filter".
         if self.level_min.value() > self.level_min.minimum():

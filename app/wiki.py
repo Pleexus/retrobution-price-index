@@ -37,12 +37,15 @@ _SITE_URL = "https://fusionfall.wiki"
 _ICON_URL = f"{_SITE_URL}/icons/{{icon_name}}"
 
 # Bumped when the cache layout changes; stale caches are refetched.
-_SCHEMA = 2
+_SCHEMA = 3
 
 # Detail records carry many combat-stat fields we never display; only
-# these are kept, which keeps the local cache small.
+# these are kept, which keeps the local cache small. playerPrice and
+# buyPrice feed the conditional price display (player price first, buy
+# price as a fallback).
 _TRIM_KEYS = ("id", "name", "description", "sources",
-              "containingCrates", "crateDrops")
+              "containingCrates", "crateDrops",
+              "playerPrice", "buyPrice")
 
 
 class WikiUnavailableError(RuntimeError):
@@ -447,6 +450,24 @@ def enrich_items(db_items: List[Dict[str, Any]],
     log.info("Wiki matched %d of %d items", len(matches), len(db_items))
     return matches
 
+def _wiki_price_raw(item: Dict[str, Any],
+                    detail: Dict[str, Any]) -> Optional[str]:
+    """Resolve the display price for a wiki item.
+
+    Player price wins when present (non-zero); otherwise the buy price
+    is shown; when neither exists the field is left empty (None).
+    """
+    player = detail.get("playerPrice")
+    buy = detail.get("buyPrice")
+    if buy is None:
+        buy = item.get("buyPrice")
+    if isinstance(player, (int, float)) and player > 0:
+        return f"${player:,}"
+    if isinstance(buy, (int, float)) and buy > 0:
+        return f"${buy:,}"
+    return None
+
+
 def build_wiki_items(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Convert every wiki index item into an inventory-shaped dict.
 
@@ -469,9 +490,7 @@ def build_wiki_items(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
             "section": item.get("displayType"),
             "level": summary.get("level"),
             "rarity": item.get("rarity"),
-            "price_raw": (f"${item['buyPrice']:,}"
-                          if isinstance(item.get("buyPrice"), (int, float))
-                          else None),
+            "price_raw": _wiki_price_raw(item, detail),
             "trend": None,
             "demand": None,
             "favorite": 0,

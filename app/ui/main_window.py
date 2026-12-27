@@ -531,6 +531,18 @@ class MainWindow(QMainWindow):
             return " - ".join(category.split(":")[1:])
         return category
 
+    def _update_filter_mode(self) -> None:
+        """Trend/Demand filters belong to the PRICE GUIDE data only.
+
+        Wiki items carry no trend/demand, and the mixed Favorites tab is
+        not a PRICE GUIDE view either, so those combos are hidden there.
+        """
+        category = self._selected_category()
+        is_market = not (category == WIKI_ALL_KEY
+                         or (category and category.startswith(EQ_PREFIX))
+                         or category == FAVORITES_KEY)
+        self.filter_bar.set_market_filters(is_market)
+
     def _on_category_selected(self, current: Optional[QTreeWidgetItem] = None,
                               previous: Optional[QTreeWidgetItem] = None) -> None:
         item = current if current is not None else self.category_list.currentItem()
@@ -611,6 +623,7 @@ class MainWindow(QMainWindow):
                            sort_key, descending)
 
     def apply_query(self) -> None:
+        self._update_filter_mode()
         visible = self._visible_items()
         self.inventory_view.setItems(visible)
         category = self._selected_category()
