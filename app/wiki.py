@@ -31,9 +31,17 @@ log = logging.getLogger(__name__)
 
 _WIKI_BASE = "https://fusionfall.wiki/data/retrobution"
 _INDEX_URL = f"{_WIKI_BASE}/index/items.json"
-_DETAIL_URL = f"{_WIKI_BASE}/items/{{type_id}}.json"
+_DETAIL_URL = f"{_WIKI_BASE}/items/{{chunk}}.json"
 _ITEM_PAGE_URL = "https://fusionfall.wiki/retrobution/items/{route_id}"
 _ICON_URL = "https://fusionfall.wiki/icons/{icon_name}"
+
+# Bumped when the cache layout changes; stale caches are refetched.
+_SCHEMA = 2
+
+# Detail records carry many combat-stat fields we never display; only
+# these are kept, which keeps the local cache small.
+_TRIM_KEYS = ("id", "name", "description", "sources",
+              "containingCrates", "crateDrops")
 
 
 class WikiUnavailableError(RuntimeError):
@@ -54,13 +62,40 @@ def _get_json(url: str) -> Any:
     return data
 
 
+def _detail_chunks(items: List[Dict[str, Any]]) -> List[int]:
+    """Detail files are chunked by (typeId * 10000 + itemId) // 250.
+
+    The wiki serves one JSON file per 250-id slice of that global order,
+    so a record like "1-38" (Ben 10 Jacket) lives in chunk 40, not in a
+    file named after its typeId.
+    """
+    chunks = set()
+    for item in items:
+        type_id = item.get("typeId")
+        item_id = item.get("itemId")
+        if type_id is None or item_id is None:
+            continue
+        try:
+            chunks.add((int(type_id) * 10000 + int(item_id)) // 250)
+        except (TypeError, ValueError):
+            continue
+    return sorted(chunks)
+
+
 def fetch_wiki_payload(force_remote: bool = False) -> Dict[str, Any]:
-    """Return {"items": [...], "details": {typeId: {...}}}, cached locally."""
+    """Return {"schema", "items": [...], "details": {record_id: {...}}}.
+
+    Cached locally. Detail files are fetched in parallel and trimmed to
+    the fields the app displays.
+    """
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
     cache_path: Path = config.WIKI_CACHE_PATH
     if not force_remote and cache_path.exists():
         try:
             cached = json.loads(cache_path.read_text(encoding="utf-8"))
-            if cached.get("items"):
+            if cached.get("items") and cached.get("schema") == _SCHEMA:
                 log.info("Wiki cache hit (%d items)", len(cached["items"]))
                 return cached
         except (json.JSONDecodeError, OSError):
@@ -70,21 +105,43 @@ def fetch_wiki_payload(force_remote: bool = False) -> Dict[str, Any]:
     if not isinstance(items, list) or not items:
         raise WikiUnavailableError("Wiki item index was empty or malformed")
 
-    type_ids = sorted({item.get("typeId") for item in items
-                       if item.get("typeId") is not None})
-    details: Dict[str, Any] = {}
-    for type_id in type_ids:
-        url = _DETAIL_URL.format(type_id=type_id)
-        try:
-            detail = _get_json(url)
-            if isinstance(detail, dict):
-                details[str(type_id)] = detail
-        except (requests.RequestException, WikiUnavailableError,
-                json.JSONDecodeError) as exc:
-            # Some typeIds have no detail file (SPA fallback); that's fine.
-            log.info("No wiki detail file for typeId %s (%s)", type_id, exc)
+    session = requests.Session()
+    adapter = HTTPAdapter(pool_connections=8, pool_maxsize=8)
+    session.mount("https://", adapter)
+    session.headers["User-Agent"] = config.USER_AGENT
 
-    payload = {"items": items, "details": details}
+    chunks = _detail_chunks(items)
+    details: Dict[str, Dict[str, Any]] = {}
+    lock = threading.Lock()
+
+    def _fetch_chunk(chunk: int) -> None:
+        url = _DETAIL_URL.format(chunk=chunk)
+        try:
+            resp = session.get(url, timeout=config.HTTP_TIMEOUT_SECONDS)
+            if not resp.ok:
+                log.info("No wiki detail chunk %s (HTTP %s)", chunk,
+                         resp.status_code)
+                return
+            data = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            # Some chunks have no detail file (SPA fallback); that's fine.
+            log.info("No wiki detail chunk %s (%s)", chunk, exc)
+            return
+        if not isinstance(data, dict):
+            return
+        trimmed = {}
+        for key, record in data.items():
+            if not isinstance(record, dict):
+                continue
+            rid = str(record.get("id") or key)
+            trimmed[rid] = {k: record[k] for k in _TRIM_KEYS if k in record}
+        with lock:
+            details.update(trimmed)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(_fetch_chunk, chunks))
+
+    payload = {"schema": _SCHEMA, "items": items, "details": details}
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(json.dumps(payload, ensure_ascii=False),
@@ -92,12 +149,17 @@ def fetch_wiki_payload(force_remote: bool = False) -> Dict[str, Any]:
     except OSError:
         log.warning("Could not write wiki cache to %s", cache_path)
 
-    log.info("Wiki fetched: %d items, %d detail sets", len(items), len(details))
+    log.info("Wiki fetched: %d items, %d detail records", len(items),
+             len(details))
     return payload
 
 
 def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Condense one wiki 'sources' entry into a display-friendly record."""
+    """Condense one wiki 'sources' entry into a display-friendly record.
+
+    Kinds handled: mob, mission-crate, mission, vendor (shop character),
+    egg, racing, code, character-creation.
+    """
     kind = source.get("kind")
     if kind == "mob":
         mob = source.get("mob") or {}
@@ -112,7 +174,7 @@ def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "girl_probability": source.get("girlProbability"),
             "area": source.get("areaZone"),
         }
-    if kind == "mission-crate":
+    if kind in ("mission-crate", "mission"):
         mission = source.get("mission") or {}
         npc = source.get("npc") or {}
         name = mission.get("name") or npc.get("name")
@@ -126,6 +188,60 @@ def _summarize_source(source: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "girl_probability": source.get("girlProbability"),
             "area": source.get("areaZone"),
         }
+    if kind == "vendor":
+        npc = source.get("npc") or {}
+        name = npc.get("name")
+        if not name:
+            return None
+        return {
+            "kind": "vendor",
+            "name": name,
+            "icon": npc.get("icon"),
+            "price": source.get("price"),
+            "area": source.get("areaZone"),
+        }
+    if kind == "egg":
+        name = source.get("eggName")
+        if not name:
+            return None
+        return {
+            "kind": "egg",
+            "name": name,
+            "icon": source.get("icon"),
+            "boy_probability": source.get("boyProbability"),
+            "girl_probability": source.get("girlProbability"),
+            "area": source.get("areaZone"),
+        }
+    if kind == "racing":
+        npc = source.get("npc") or {}
+        zone = source.get("infectedZone") or {}
+        name = zone.get("name") or npc.get("name") \
+            or source.get("instanceName")
+        if not name:
+            return None
+        entry = {
+            "kind": "race",
+            "name": name,
+            "icon": zone.get("icon") or npc.get("icon"),
+            "boy_probability": source.get("boyProbability"),
+            "girl_probability": source.get("girlProbability"),
+            "area": source.get("areaZone"),
+        }
+        if source.get("requiredScore") is not None:
+            entry["required_score"] = source["requiredScore"]
+        if source.get("requiredStars") is not None:
+            entry["required_stars"] = source["requiredStars"]
+        return entry
+    if kind == "code":
+        ref = source.get("ref") or {}
+        name = ref.get("name") or source.get("code")
+        if not name:
+            return None
+        return {"kind": "code", "name": name, "icon": ref.get("icon")}
+    if kind == "character-creation":
+        gender = source.get("gender") or "Any"
+        return {"kind": "creation", "name": f"Character creation ({gender})",
+                "icon": source.get("icon")}
     return None
 
 
@@ -186,31 +302,38 @@ def ensure_icons(icon_names) -> None:
 
 
 def collect_icon_names(summary: Dict[str, Any]) -> list:
-    """All icon filenames referenced by a wiki summary (item, drops, crates)."""
+    """All icon filenames referenced by a wiki summary.
+
+    Covers the item itself, its drops, crates and shop vendors.
+    """
     names = [summary.get("icon")]
     for d in summary.get("drops") or []:
         names.append(d.get("icon"))
+    for v in summary.get("vendors") or []:
+        names.append(v.get("icon"))
     for c in summary.get("crates") or []:
         names.append(c.get("icon"))
     return [n for n in names if n]
 
 
 def _detail_map(payload: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """Flatten all detail files into {record id: detail record}.
+    """Return {record id: detail record} from the cached payload.
 
-    The wiki serves detail files per typeId bucket, but records inside
-    carry their own globally-unique ``id`` (e.g. "0-250") that matches
-    the index. Keying by that id is the only reliable join.
+    Supports the flat layout ({id: record}) and the legacy nested
+    layout ({bucket: {id: record}}).
     """
     out: Dict[str, Dict[str, Any]] = {}
-    for records in (payload.get("details", {}) or {}).values():
-        if not isinstance(records, dict):
+    for key, value in (payload.get("details", {}) or {}).items():
+        if not isinstance(value, dict):
             continue
-        for key, record in records.items():
-            if not isinstance(record, dict):
-                continue
-            rid = record.get("id") or key
-            out[str(rid)] = record
+        if "id" in value or "sources" in value or "name" in value:
+            # Flat layout: value is itself a detail record.
+            out[str(value.get("id") or key)] = value
+        else:
+            # Legacy nested layout: value maps record keys -> records.
+            for rkey, record in value.items():
+                if isinstance(record, dict):
+                    out[str(record.get("id") or rkey)] = record
     return out
 
 
@@ -220,6 +343,8 @@ def _summarize_item(item: Dict[str, Any],
     sources = [_summarize_source(s)
                for s in detail.get("sources", []) if isinstance(s, dict)]
     sources = [s for s in sources if s]
+    vendors = [s for s in sources if s.get("kind") == "vendor"]
+    drops = [s for s in sources if s.get("kind") != "vendor"]
     crates = [_summarize_crate(c)
               for c in detail.get("containingCrates", [])
               if isinstance(c, dict)]
@@ -233,7 +358,8 @@ def _summarize_item(item: Dict[str, Any],
         "level": item.get("requiredLevel") or item.get("contentLevel"),
         "rarity": item.get("rarity"),
         "description": detail.get("description") or item.get("description"),
-        "drops": sources,
+        "drops": drops,
+        "vendors": vendors,
         "crates": crates,
         "url": _ITEM_PAGE_URL.format(route_id=route_id) if route_id else None,
     }

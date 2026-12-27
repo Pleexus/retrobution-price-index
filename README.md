@@ -85,6 +85,27 @@ interpreter.
 - **CSV export** of the current filtered view, persistent window/filter
   preferences (QSettings), and a **light/dark theme toggle**.
 
+## FusionFall Wiki integration
+
+Items are matched by name against the **fusionfall.wiki** Retrobution item
+ database (`fusionfall.wiki/data/retrobution`), which enriches the app with:
+
+- **Monster drops** — which monsters drop the item, with boy/girl odds and
+  the area where they spawn.
+- **Mission rewards** — the missions (and NPCs) that award the item.
+- **Shop characters (vendors)** — for items with no drops, the NPC who
+  sells it, with price and location (shown as **SOLD BY** in the details
+  panel).
+- **Containing crates** — the crates an item can appear in, with odds.
+- **Item photos** — wiki icons for the item, its drops, crates and shop
+  characters, downloaded in parallel and cached under `data/wiki_icons/`.
+
+The wiki data powers a second sidebar group (**ITEM DROP DETAILS**) with its
+own tabs (*All Wiki Items*, *With Monster Drops*, *With Crate Chances*) and
+is cached to `data/wiki_cache.json`. Wiki lookups are best-effort: if the
+wiki is unreachable the app keeps working from the cached copy or simply
+omits the enrichment.
+
 ## Project layout
 
 ```
@@ -96,9 +117,10 @@ retrobution-price-index/
 │   ├── data_processor.py  # layout detection, parsing, normalization, dedupe
 │   ├── database.py        # SQLite cache (items, favorites, sync metadata)
 │   ├── filters.py         # search / filtering / sorting / facets
+│   ├── wiki.py            # fusionfall.wiki enrichment (drops, shops, photos)
 │   └── ui/                # PySide6 dark-dashboard UI components
-├── tests/                 # pytest suite (parsing, filters, DB, scraper)
-├── data/                  # SQLite DB + cached workbook (created on run)
+├── tests/                 # pytest suite (parsing, filters, DB, scraper, wiki)
+├── data/                  # SQLite DB + cached workbook + wiki cache/icons
 ├── requirements.txt
 ├── setup.ps1
 └── run.ps1

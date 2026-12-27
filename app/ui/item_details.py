@@ -158,6 +158,19 @@ class ItemDetailsPanel(QFrame):
                 return (f'<img width="28" height="28" src="{url}" '
                         f'align="middle"> ')
 
+            vendors = wiki.get("vendors") or []
+            if vendors:
+                lines = []
+                for v in vendors:
+                    line = _icon_html(v.get("icon")) + f"{v.get('name')}"
+                    price = v.get("price")
+                    if isinstance(price, (int, float)):
+                        line += f" - ${price:,.0f}"
+                    if v.get("area"):
+                        line += f" [{v['area']}]"
+                    lines.append(line)
+                rows.append(("SOLD BY", "<br>".join(lines), "html"))
+
             drops = wiki.get("drops") or []
             if drops:
                 lines = []

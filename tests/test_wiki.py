@@ -107,3 +107,49 @@ def test_build_wiki_items_formats_buy_price():
     items = wiki.build_wiki_items(payload)
     disco = next(i for i in items if i["name"] == "Disco Bomb")
     assert disco["price_raw"] == "$1,358"
+
+
+def test_detail_chunks_use_wiki_chunking():
+    items = [
+        {"typeId": 0, "itemId": 38},    # (0*10000+38)//250 = 0
+        {"typeId": 1, "itemId": 38},    # (10000+38)//250 = 40
+        {"typeId": 1, "itemId": 5000},  # (10000+5000)//250 = 60
+        {"typeId": 10, "itemId": 14},   # (100000+14)//250 = 400
+        {"typeId": None, "itemId": 1},  # skipped
+    ]
+    assert wiki._detail_chunks(items) == [0, 40, 60, 400]
+
+
+def test_vendor_sources_become_vendors_not_drops():
+    payload = _payload()
+    payload["items"].append(
+        {"id": "10-14", "typeId": 10, "itemId": 14, "name": "Ben 10 Hoverboard",
+         "routeId": "ben-10-hoverboard"})
+    payload["details"]["0"]["10-14"] = {
+        "id": "10-14", "name": "Ben 10 Hoverboard",
+        "sources": [
+            {"kind": "vendor",
+             "npc": {"name": "Plumber Paul", "icon": "abc.png"},
+             "price": 12000, "areaZone": "Offworld Plaza - Downtown"},
+        ],
+        "containingCrates": [],
+    }
+    lookup = wiki.build_lookup(payload)
+    entry = lookup["ben 10 hoverboard"][0]
+    assert entry["drops"] == []
+    assert entry["vendors"][0]["name"] == "Plumber Paul"
+    assert entry["vendors"][0]["price"] == 12000
+    assert entry["vendors"][0]["area"] == "Offworld Plaza - Downtown"
+    assert "abc.png" in wiki.collect_icon_names(entry)
+
+
+def test_flat_details_layout_is_supported():
+    payload = _payload()
+    payload["schema"] = 2
+    payload["details"] = {
+        "0-1": payload["details"]["0"]["0-1"],
+    }
+    lookup = wiki.build_lookup(payload)
+    entry = lookup["disco bomb"][0]
+    assert entry["description"] == "Throw the Boogie Man's Disco Bombs."
+    assert entry["drops"]
