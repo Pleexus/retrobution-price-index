@@ -7,7 +7,8 @@ def _payload():
         "items": [
             {"id": "0-1", "typeId": 0, "itemId": 1, "name": "Disco Bomb",
              "routeId": "disco-bomb", "requiredLevel": 35,
-             "rarity": "Uncommon"},
+             "rarity": "Uncommon", "type": "Weapon",
+             "displayType": "Thrown"},
             {"id": "1-5", "typeId": 1, "itemId": 5, "name": "Iron Soubrettes",
              "routeId": "iron-soubrettes", "requiredLevel": 10,
              "rarity": "Common"},
@@ -83,3 +84,26 @@ def test_enrich_items_matches_by_name():
     matches = wiki.enrich_items(db_items, lookup)
     assert set(matches) == {"a"}
     assert matches["a"]["level"] == 35
+
+def test_build_wiki_items_produces_inventory_shaped_dicts():
+    items = wiki.build_wiki_items(_payload())
+    by_name = {i["name"]: i for i in items}
+    disco = by_name["Disco Bomb"]
+    assert disco["id"] == "wiki-0-1"
+    assert disco["category"] == "Weapon"
+    assert disco["section"] == "Thrown"
+    assert disco["level"] == 35
+    assert disco["rarity"] == "Uncommon"
+    assert disco["price_raw"] is None  # fixture has no buyPrice
+    assert disco["source_label"] == "fusionfall.wiki"
+    assert disco["wiki"]["drops"], "summary should carry drop records"
+    assert disco["wiki"]["crates"], "summary should carry crate records"
+    assert disco["favorite"] == 0
+
+
+def test_build_wiki_items_formats_buy_price():
+    payload = _payload()
+    payload["items"][0]["buyPrice"] = 1358
+    items = wiki.build_wiki_items(payload)
+    disco = next(i for i in items if i["name"] == "Disco Bomb")
+    assert disco["price_raw"] == "$1,358"

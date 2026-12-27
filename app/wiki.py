@@ -180,6 +180,50 @@ def collect_icon_names(summary: Dict[str, Any]) -> list:
     return [n for n in names if n]
 
 
+def _detail_map(payload: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Flatten all detail files into {record id: detail record}.
+
+    The wiki serves detail files per typeId bucket, but records inside
+    carry their own globally-unique ``id`` (e.g. "0-250") that matches
+    the index. Keying by that id is the only reliable join.
+    """
+    out: Dict[str, Dict[str, Any]] = {}
+    for records in (payload.get("details", {}) or {}).values():
+        if not isinstance(records, dict):
+            continue
+        for key, record in records.items():
+            if not isinstance(record, dict):
+                continue
+            rid = record.get("id") or key
+            out[str(rid)] = record
+    return out
+
+
+def _summarize_item(item: Dict[str, Any],
+                    detail: Dict[str, Any]) -> Dict[str, Any]:
+    """Condense one wiki index item (+ optional detail record) into a summary."""
+    sources = [_summarize_source(s)
+               for s in detail.get("sources", []) if isinstance(s, dict)]
+    sources = [s for s in sources if s]
+    crates = [_summarize_crate(c)
+              for c in detail.get("containingCrates", [])
+              if isinstance(c, dict)]
+    crates = [c for c in crates if c]
+
+    route_id = item.get("routeId")
+    return {
+        "wiki_id": item.get("id"),
+        "name": item.get("name"),
+        "icon": item.get("icon"),
+        "level": item.get("requiredLevel") or item.get("contentLevel"),
+        "rarity": item.get("rarity"),
+        "description": detail.get("description") or item.get("description"),
+        "drops": sources,
+        "crates": crates,
+        "url": _ITEM_PAGE_URL.format(route_id=route_id) if route_id else None,
+    }
+
+
 def build_lookup(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     """Map normalized item name -> list of wiki summaries.
 
@@ -187,6 +231,7 @@ def build_lookup(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     matcher below disambiguates by level.
     """
     lookup: Dict[str, List[Dict[str, Any]]] = {}
+    details = _detail_map(payload)
     for item in payload.get("items", []):
         name = item.get("name")
         if not name:
@@ -195,30 +240,8 @@ def build_lookup(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
         if not key:
             continue
 
-        detail = (payload.get("details", {})
-                  .get(str(item.get("typeId")), {})
-                  .get(item.get("id"), {}))
-
-        sources = [_summarize_source(s)
-                   for s in detail.get("sources", []) if isinstance(s, dict)]
-        sources = [s for s in sources if s]
-        crates = [_summarize_crate(c)
-                  for c in detail.get("containingCrates", [])
-                  if isinstance(c, dict)]
-        crates = [c for c in crates if c]
-
-        route_id = item.get("routeId")
-        summary = {
-            "wiki_id": item.get("id"),
-            "name": name,
-            "icon": item.get("icon"),
-            "level": item.get("requiredLevel") or item.get("contentLevel"),
-            "rarity": item.get("rarity"),
-            "description": detail.get("description") or item.get("description"),
-            "drops": sources,
-            "crates": crates,
-            "url": _ITEM_PAGE_URL.format(route_id=route_id) if route_id else None,
-        }
+        detail = details.get(str(item.get("id")), {})
+        summary = _summarize_item(item, detail)
         lookup.setdefault(key, []).append(summary)
     return lookup
 
@@ -252,3 +275,38 @@ def enrich_items(db_items: List[Dict[str, Any]],
             matches[item.get("id")] = best
     log.info("Wiki matched %d of %d items", len(matches), len(db_items))
     return matches
+
+def build_wiki_items(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Convert every wiki index item into an inventory-shaped dict.
+
+    Used by the "Item Drop Details" tab: these pseudo-items carry wiki
+    metadata (name, level, rarity, photo icon, drops, crates) so the
+    existing card grid, search and filters work unchanged.
+    """
+    out: List[Dict[str, Any]] = []
+    details = _detail_map(payload)
+    for item in payload.get("items", []):
+        name = item.get("name")
+        if not name:
+            continue
+        detail = details.get(str(item.get("id")), {})
+        summary = _summarize_item(item, detail)
+        out.append({
+            "id": f"wiki-{item.get('id')}",
+            "name": name,
+            "category": item.get("type") or "Wiki Item",
+            "section": item.get("displayType"),
+            "level": summary.get("level"),
+            "rarity": item.get("rarity"),
+            "price_raw": (f"${item['buyPrice']:,}"
+                          if isinstance(item.get("buyPrice"), (int, float))
+                          else None),
+            "trend": None,
+            "demand": None,
+            "favorite": 0,
+            "image": None,
+            "icon": item.get("icon"),
+            "source_label": "fusionfall.wiki",
+            "wiki": summary,
+        })
+    return out

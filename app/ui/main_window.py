@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, Signal, QThread
-from PySide6.QtGui import QAction, QIcon, QTextCursor
+from PySide6.QtGui import QAction, QColor, QIcon, QTextCursor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -39,6 +39,28 @@ log = logging.getLogger(__name__)
 
 ALL_ITEMS_KEY = "__all__"
 FAVORITES_KEY = "__favorites__"
+WIKI_ALL_KEY = "__wiki__"
+WIKI_DROPS_KEY = "__wiki_drops__"
+WIKI_CRATES_KEY = "__wiki_crates__"
+WIKI_KEYS = (WIKI_ALL_KEY, WIKI_DROPS_KEY, WIKI_CRATES_KEY)
+
+
+class IconWorker(QObject):
+    """Background downloader for all wiki item icons (card photos)."""
+
+    done = Signal()
+
+    def __init__(self, icon_names) -> None:
+        super().__init__()
+        self._names = list(icon_names)
+
+    def run(self) -> None:
+        try:
+            from app import wiki
+            wiki.ensure_icons(self._names)
+        except Exception:  # noqa: BLE001
+            log.warning("Wiki icon download failed", exc_info=True)
+        self.done.emit()
 
 
 class SyncWorker(QObject):
@@ -100,6 +122,9 @@ class MainWindow(QMainWindow):
         self.db = InventoryDatabase()
         self.settings = QSettings(config.ORG_NAME, config.APP_SETTINGS_NAME)
         self._all_items: List[Dict[str, Any]] = []
+        self._wiki_items: List[Dict[str, Any]] = []
+        self._wiki_icons_thread: Optional[QThread] = None
+        self._wiki_icons_done = False
         self._selected_item: Optional[Dict[str, Any]] = None
         self._sync_thread: Optional[QThread] = None
         self._sync_worker: Optional[SyncWorker] = None
@@ -294,6 +319,13 @@ class MainWindow(QMainWindow):
         except Exception:  # noqa: BLE001
             log.exception("Failed to read items from database")
             self._all_items = []
+        try:
+            from app import wiki as wiki_mod
+            payload = wiki_mod.fetch_wiki_payload()
+            self._wiki_items = wiki_mod.build_wiki_items(payload)
+        except Exception:  # noqa: BLE001
+            log.warning("Wiki inventory unavailable", exc_info=True)
+            self._wiki_items = []
         last_sync = self.db.get_meta("last_sync") or "never"
         status = self.db.get_meta("source_status") or "Not Synced"
         if status.lower() == "online":
@@ -321,11 +353,23 @@ class MainWindow(QMainWindow):
         self.category_list.blockSignals(True)
         self.category_list.clear()
 
+        def add_header(text: str) -> None:
+            header = QListWidgetItem(text)
+            header.setFlags(Qt.ItemIsEnabled)
+            font = header.font()
+            font.setBold(True)
+            header.setFont(font)
+            header.setForeground(QColor(theme.current_palette()["muted"]))
+            self.category_list.addItem(header)
+
+        add_header("PRICE GUIDE  ·  GOOGLE SHEETS")
+
         all_item = QListWidgetItem(f"All Items  ({len(self._all_items):,})")
         all_item.setData(Qt.UserRole, ALL_ITEMS_KEY)
         self.category_list.addItem(all_item)
 
-        fav_count = sum(1 for i in self._all_items if i.get("favorite"))
+        pool = self._all_items + self._wiki_items
+        fav_count = sum(1 for i in pool if i.get("favorite"))
         fav_item = QListWidgetItem(f"★ Favorites  ({fav_count})")
         fav_item.setData(Qt.UserRole, FAVORITES_KEY)
         self.category_list.addItem(fav_item)
@@ -334,6 +378,24 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(f"{category}  ({count:,})")
             item.setData(Qt.UserRole, category)
             self.category_list.addItem(item)
+
+        add_header("ITEM DROP DETAILS  ·  WIKI")
+
+        wiki_all = QListWidgetItem(f"All Wiki Items  ({len(self._wiki_items):,})")
+        wiki_all.setData(Qt.UserRole, WIKI_ALL_KEY)
+        self.category_list.addItem(wiki_all)
+
+        with_drops = sum(1 for i in self._wiki_items
+                         if (i.get("wiki") or {}).get("drops"))
+        wiki_drops = QListWidgetItem(f"With Monster Drops  ({with_drops:,})")
+        wiki_drops.setData(Qt.UserRole, WIKI_DROPS_KEY)
+        self.category_list.addItem(wiki_drops)
+
+        with_crates = sum(1 for i in self._wiki_items
+                          if (i.get("wiki") or {}).get("crates"))
+        wiki_crates = QListWidgetItem(f"With Crate Chances  ({with_crates:,})")
+        wiki_crates.setData(Qt.UserRole, WIKI_CRATES_KEY)
+        self.category_list.addItem(wiki_crates)
 
         # Restore or set default selection.
         target = selected_key or self.settings.value("category", ALL_ITEMS_KEY)
@@ -354,16 +416,49 @@ class MainWindow(QMainWindow):
         item = self.category_list.item(row)
         key = item.data(Qt.UserRole) if item else ALL_ITEMS_KEY
         self.settings.setValue("category", key)
+        self._maybe_download_wiki_icons()
+        self.apply_query()
+
+    def _maybe_download_wiki_icons(self) -> None:
+        """Once per session, fetch all wiki item photos in the background."""
+        if self._wiki_icons_done or self._wiki_icons_thread is not None:
+            return
+        self._wiki_icons_done = True
+        names = [(i.get("wiki") or {}).get("icon") for i in self._wiki_items]
+        worker = IconWorker([n for n in names if n])
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.done.connect(thread.quit)
+        worker.done.connect(self._on_wiki_icons_done)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        self._wiki_icons_thread = thread
+        thread.start()
+
+    def _on_wiki_icons_done(self) -> None:
+        """Drop cached placeholders so cards re-render with real photos."""
+        from app.ui import item_card
+        item_card._IMAGE_CACHE.clear()
         self.apply_query()
 
     # ------------------------------------------------------------ querying --
     def _visible_items(self) -> List[Dict[str, Any]]:
         category = self._selected_category()
-        items = self._all_items
-        if category == FAVORITES_KEY:
-            items = [i for i in items if i.get("favorite")]
+        if category in WIKI_KEYS:
+            items = self._wiki_items
+            if category == WIKI_DROPS_KEY:
+                items = [i for i in items if (i.get("wiki") or {}).get("drops")]
+            elif category == WIKI_CRATES_KEY:
+                items = [i for i in items
+                         if (i.get("wiki") or {}).get("crates")]
+        elif category == FAVORITES_KEY:
+            items = [i for i in self._all_items + self._wiki_items
+                     if i.get("favorite")]
         elif category not in (ALL_ITEMS_KEY, None):
-            items = [i for i in items if i.get("category") == category]
+            items = [i for i in self._all_items if i.get("category") == category]
+        else:
+            items = self._all_items
 
         state = self.filter_bar.getState()
         sort_key, descending = self.filter_bar.getSort()
@@ -373,10 +468,15 @@ class MainWindow(QMainWindow):
     def apply_query(self) -> None:
         visible = self._visible_items()
         self.inventory_view.setItems(visible)
+        category = self._selected_category()
+        if category in WIKI_KEYS:
+            total = len(self._wiki_items)
+        else:
+            total = len(self._all_items)
         self.status_label.setText(
-            f"Showing {len(visible):,} of {len(self._all_items):,} items"
-            + (f" in “{self._selected_category()}”"
-               if self._selected_category() not in (ALL_ITEMS_KEY, None) else "")
+            f"Showing {len(visible):,} of {total:,} items"
+            + (f" in “{category}”"
+               if category not in (ALL_ITEMS_KEY, None) else "")
         )
         if self._selected_item:
             refreshed = next(
@@ -395,9 +495,13 @@ class MainWindow(QMainWindow):
     # --------------------------------------------------------- item actions --
     def show_item_details(self, item_id: str) -> None:
         item = next((i for i in self._all_items if i.get("id") == item_id), None)
+        is_wiki = item is None
+        if is_wiki:
+            item = next((i for i in self._wiki_items
+                         if i.get("id") == item_id), None)
         self._selected_item = item
         self.inventory_view.setSelected(item_id)
-        if item is not None:
+        if item is not None and not is_wiki:
             try:
                 item["wiki"] = self.db.get_wiki(item_id)
                 if isinstance(item["wiki"], dict):
@@ -409,6 +513,19 @@ class MainWindow(QMainWindow):
                 log.warning("Wiki lookup failed for %s", item_id,
                             exc_info=True)
                 item["wiki"] = None
+        elif item is not None:
+            # Wiki-tab item: ensure its photos are cached, then refresh.
+            try:
+                from app import wiki as wiki_mod
+                from app.ui import item_card
+                summary = item.get("wiki") or {}
+                if summary:
+                    wiki_mod.ensure_icons(wiki_mod.collect_icon_names(summary))
+                    item_card._IMAGE_CACHE.pop((item_id, 96), None)
+                    item_card._IMAGE_CACHE.pop((item_id, 150), None)
+            except Exception:  # noqa: BLE001
+                log.warning("Wiki icon fetch failed for %s", item_id,
+                            exc_info=True)
         self.details_panel.setItem(item)
 
     def toggle_favorite(self, item_id: str, favorite: bool) -> None:
@@ -419,6 +536,9 @@ class MainWindow(QMainWindow):
             self.status_label.setText("Could not save favorite (database error).")
             return
         for item in self._all_items:
+            if item.get("id") == item_id:
+                item["favorite"] = 1 if favorite else 0
+        for item in self._wiki_items:
             if item.get("id") == item_id:
                 item["favorite"] = 1 if favorite else 0
         if self._selected_item and self._selected_item.get("id") == item_id:

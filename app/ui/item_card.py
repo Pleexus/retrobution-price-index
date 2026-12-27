@@ -91,6 +91,17 @@ def _render_image(item: Dict[str, Any], size: int) -> QLabel:
                 pixmap = source.scaled(
                     size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
                 )
+        if pixmap is None and item.get("icon"):
+            # Fall back to the locally cached wiki icon, if downloaded.
+            from app import wiki as _wiki_mod
+            path = _wiki_mod.icon_local_path(item["icon"])
+            if path:
+                source = QPixmap()
+                if source.load(str(path)):
+                    pixmap = source.scaled(
+                        size, size, Qt.KeepAspectRatio,
+                        Qt.SmoothTransformation
+                    )
         if pixmap is None:
             pixmap = theme.make_placeholder_pixmap(item.get("name", "?"), size)
         _IMAGE_CACHE[key] = pixmap
