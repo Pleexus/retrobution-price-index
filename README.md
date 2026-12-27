@@ -38,8 +38,7 @@ interpreter.
   request that contains every worksheet *and* the cell-embedded item images
   (CSV/HTML exports lose the images).
 - Inventory sheets parsed: **Base-Game Items, Racing Items, Event Items,
-  World Boss Items, Code Items, Most Valued Items** (~1,390 raw rows,
-  ~1,387 unique items after de-duplication).
+  World Boss Items, Code Items, Most Valued Items**.
 - The *ALL Sets Together* sheet is an aggregate of the others and is excluded
   by default (`INCLUDE_AGGREGATE_SHEETS` in `app/config.py`). *Information*
   and *Change Log* are not inventories and are skipped.
