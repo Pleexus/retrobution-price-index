@@ -418,9 +418,10 @@ class MainWindow(QMainWindow):
         self._apply_stat_colors()
 
     def _update_stats(self) -> None:
-        items = self._all_items
+        items = self._all_items + self._wiki_items
         unique = len({normalize_name(i.get("name", "")) for i in items})
-        cats = len({i.get("category") for i in items})
+        cats = len({i.get("category") for i in items
+                    if i.get("category")})
         self._stat_widgets["total"][0].setText(f"{len(items):,}")
         self._stat_widgets["unique"][0].setText(f"{unique:,}")
         self._stat_widgets["categories"][0].setText(f"{cats:,}")
