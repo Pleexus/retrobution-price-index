@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from app import config
 from app.data_processor import normalize_name
@@ -150,7 +151,13 @@ def icon_local_path(icon_name: Optional[str]):
 
 
 def ensure_icons(icon_names) -> None:
-    """Download any missing wiki icons into data/wiki_icons/ (best effort)."""
+    """Download any missing wiki icons into data/wiki_icons/ (best effort).
+
+    Downloads run in parallel over a pooled HTTP session so a bulk
+    refresh (thousands of icons) completes in reasonable time.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
     names = {n for n in icon_names if n}
     if not names:
         return
@@ -158,16 +165,24 @@ def ensure_icons(icon_names) -> None:
     if not missing:
         return
     config.WIKI_ICON_DIR.mkdir(parents=True, exist_ok=True)
-    for name in missing:
+
+    session = requests.Session()
+    adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32)
+    session.mount("https://", adapter)
+    session.headers["User-Agent"] = config.USER_AGENT
+
+    def _fetch(name: str) -> None:
         try:
-            resp = requests.get(_ICON_URL.format(icon_name=name),
-                                timeout=config.HTTP_TIMEOUT_SECONDS,
-                                headers={"User-Agent": config.USER_AGENT})
+            resp = session.get(_ICON_URL.format(icon_name=name),
+                               timeout=config.HTTP_TIMEOUT_SECONDS)
             resp.raise_for_status()
             if resp.content:
                 (config.WIKI_ICON_DIR / name).write_bytes(resp.content)
         except requests.RequestException:
             log.debug("Wiki icon download failed: %s", name)
+
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        list(pool.map(_fetch, missing))
 
 
 def collect_icon_names(summary: Dict[str, Any]) -> list:

@@ -124,6 +124,7 @@ class MainWindow(QMainWindow):
         self._all_items: List[Dict[str, Any]] = []
         self._wiki_items: List[Dict[str, Any]] = []
         self._wiki_icons_thread: Optional[QThread] = None
+        self._wiki_icons_worker = None  # strong ref keeps the worker alive
         self._wiki_icons_done = False
         self._selected_item: Optional[Dict[str, Any]] = None
         self._sync_thread: Optional[QThread] = None
@@ -362,24 +363,18 @@ class MainWindow(QMainWindow):
             header.setForeground(QColor(theme.current_palette()["muted"]))
             self.category_list.addItem(header)
 
-        add_header("PRICE GUIDE  ·  GOOGLE SHEETS")
+        add_header("PRICE GUIDE")
 
         all_item = QListWidgetItem(f"All Items  ({len(self._all_items):,})")
         all_item.setData(Qt.UserRole, ALL_ITEMS_KEY)
         self.category_list.addItem(all_item)
-
-        pool = self._all_items + self._wiki_items
-        fav_count = sum(1 for i in pool if i.get("favorite"))
-        fav_item = QListWidgetItem(f"★ Favorites  ({fav_count})")
-        fav_item.setData(Qt.UserRole, FAVORITES_KEY)
-        self.category_list.addItem(fav_item)
 
         for category, count in categories_with_counts(self._all_items):
             item = QListWidgetItem(f"{category}  ({count:,})")
             item.setData(Qt.UserRole, category)
             self.category_list.addItem(item)
 
-        add_header("ITEM DROP DETAILS  ·  WIKI")
+        add_header("ITEM DROP DETAILS")
 
         wiki_all = QListWidgetItem(f"All Wiki Items  ({len(self._wiki_items):,})")
         wiki_all.setData(Qt.UserRole, WIKI_ALL_KEY)
@@ -396,6 +391,14 @@ class MainWindow(QMainWindow):
         wiki_crates = QListWidgetItem(f"With Crate Chances  ({with_crates:,})")
         wiki_crates.setData(Qt.UserRole, WIKI_CRATES_KEY)
         self.category_list.addItem(wiki_crates)
+
+        add_header("FAVORITES")
+
+        pool = self._all_items + self._wiki_items
+        fav_count = sum(1 for i in pool if i.get("favorite"))
+        fav_item = QListWidgetItem(f"★ All Favorites  ({fav_count})")
+        fav_item.setData(Qt.UserRole, FAVORITES_KEY)
+        self.category_list.addItem(fav_item)
 
         # Restore or set default selection.
         target = selected_key or self.settings.value("category", ALL_ITEMS_KEY)
@@ -423,6 +426,8 @@ class MainWindow(QMainWindow):
         """Once per session, fetch all wiki item photos in the background."""
         if self._wiki_icons_done or self._wiki_icons_thread is not None:
             return
+        if not self._wiki_items:
+            return
         self._wiki_icons_done = True
         names = [(i.get("wiki") or {}).get("icon") for i in self._wiki_items]
         worker = IconWorker([n for n in names if n])
@@ -433,6 +438,9 @@ class MainWindow(QMainWindow):
         worker.done.connect(self._on_wiki_icons_done)
         thread.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
+        # Keep a strong Python reference: without it the worker object is
+        # garbage-collected and thread.started never invokes worker.run.
+        self._wiki_icons_worker = worker
         self._wiki_icons_thread = thread
         thread.start()
 
@@ -514,15 +522,18 @@ class MainWindow(QMainWindow):
                             exc_info=True)
                 item["wiki"] = None
         elif item is not None:
-            # Wiki-tab item: ensure its photos are cached, then refresh.
+            # Wiki-tab item: ensure its photos are cached, then refresh
+            # both the details panel and the grid/list card.
             try:
                 from app import wiki as wiki_mod
                 from app.ui import item_card
                 summary = item.get("wiki") or {}
                 if summary:
                     wiki_mod.ensure_icons(wiki_mod.collect_icon_names(summary))
-                    item_card._IMAGE_CACHE.pop((item_id, 96), None)
-                    item_card._IMAGE_CACHE.pop((item_id, 150), None)
+                    for key in [k for k in item_card._IMAGE_CACHE
+                                if k[0] == item_id]:
+                        item_card._IMAGE_CACHE.pop(key, None)
+                    self.inventory_view.refresh_cards()
             except Exception:  # noqa: BLE001
                 log.warning("Wiki icon fetch failed for %s", item_id,
                             exc_info=True)
