@@ -19,7 +19,9 @@ Download the zip for your platform from the
 
 - **Windows** — `Retrobution-Price-Index-v1.3.0-windows.zip`, then run `Retrobution Price Index.exe`
 - **Linux** — `Retrobution-Price-Index-v1.3.0-linux.tar.gz`, then run `Retrobution Price Index`
-- **macOS** — `Retrobution-Price-Index-v1.3.0-macos.tar.gz`, then run `Retrobution Price Index`
+- **macOS** — `Retrobution-Price-Index-v1.3.0-macos.tar.gz`, then follow the
+  short `README-mac.txt` inside (first run `Open Me First.command` once, then
+  double-click `Retrobution Price Index`)
 
 > **macOS note:** the app is not notarized, so on first launch macOS may say
 > "Apple could not verify …" or block it outright. To allow it, either:
