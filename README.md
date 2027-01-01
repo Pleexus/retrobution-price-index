@@ -22,10 +22,14 @@ Download the zip for your platform from the
 - **macOS** — `Retrobution-Price-Index-v1.3.0-macos.tar.gz`, then run `Retrobution Price Index`
 
 > **macOS note:** the app is not notarized, so on first launch macOS may say
-> "Apple could not verify …" or block it outright. Right-click the app and
-> choose **Open** (or run
-> `xattr -dr com.apple.quarantine "/path/to/Retrobution Price Index"` in Terminal)
-> to allow it once.
+> "Apple could not verify …" or block it outright. To allow it, either:
+>
+> 1. Open **System Settings → Privacy & Security**, scroll down, and click
+>    **Open Anyway** next to the blocked-app message; or
+> 2. run `xattr -dr com.apple.quarantine "/path/to/Retrobution Price Index"`
+>    in Terminal.
+>
+> Either way, subsequent launches open normally.
 
 ### From source
 
