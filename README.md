@@ -2,10 +2,10 @@
 
 > FusionFall Retrobution — community price guide for notable items.
 
-A modern dark-themed Windows desktop app for browsing the
+A modern dark-themed desktop app for browsing the
 **FusionFall Retrobution Community Price Guide** Google Spreadsheet:
 1,300+ items with embedded spreadsheet thumbnails, prices, trends, demand,
-locations and full source references.
+locations and full source references. Runs on **Windows, Linux and macOS**.
 
 ![stack](https://img.shields.io/badge/Python-3.11%2B-blue) ![qt](https://img.shields.io/badge/PySide6-6.x-green)
 
@@ -13,22 +13,52 @@ locations and full source references.
 
 ## Quick start
 
-### Easiest — no Python needed (Windows)
-Download **Retrobution-Price-Index-v1.2.1-windows.zip** from the
-[latest release](https://github.com/Pleexus/retrobution-price-index/releases/latest),
-unzip it, and run `Retrobution Price Index.exe`.
+### Easiest — no Python needed
+Download the zip for your platform from the
+[latest release](https://github.com/Pleexus/retrobution-price-index/releases/latest):
 
-### From source (any platform)
+- **Windows** — `Retrobution-Price-Index-v1.2.1-windows.zip`, then run `Retrobution Price Index.exe`
+- **Linux** — build with `./build.sh` (see below) or run from source
+
+### From source
+
+**Windows**
 ```powershell
 cd retrobution-price-index
 .\setup.ps1     # creates .venv and installs dependencies (nothing global)
 .\run.ps1       # launches the application
 ```
 
-`setup.ps1` creates the virtual environment with `py -m venv .venv`
-(falling back to `py -3.13` / `py -3.12` / `python` if needed) and installs
-`requirements.txt` into it. `run.ps1` starts `app\main.py` with the venv's
-interpreter.
+**Linux / macOS**
+```bash
+cd retrobution-price-index
+./setup.sh      # creates .venv and installs dependencies (nothing global)
+./run.sh        # launches the application
+```
+
+On Debian/Ubuntu you may first need:
+
+```bash
+sudo apt install python3 python3-venv python3-pip libxcb-cursor0
+```
+
+The setup scripts create the virtual environment with `python -m venv .venv`
+and install `requirements.txt` into it; nothing is installed globally.
+
+### Building a frozen executable
+
+```bash
+./build.sh        # Linux / macOS -> dist/ plus a platform zip
+```
+
+On Windows, PyInstaller is invoked directly with the project venv:
+
+```powershell
+.venv\Scripts\python -m PyInstaller --noconfirm --clean --windowed `
+  --name "Retrobution Price Index" `
+  --icon "assets/retrobution_price_index_taros.ico" `
+  --add-data "assets;assets" --collect-all app app/main.py
+```
 
 ## Data source
 
@@ -129,8 +159,9 @@ retrobution-price-index/
 ├── tests/                 # pytest suite (parsing, filters, DB, scraper, wiki)
 ├── data/                  # SQLite DB + cached workbook + wiki cache/icons
 ├── requirements.txt
-├── setup.ps1
-└── run.ps1
+├── setup.ps1 / setup.sh   # venv + dependencies (Windows / Linux-macOS)
+├── run.ps1  / run.sh      # launch the app (Windows / Linux-macOS)
+└── build.sh               # frozen Linux/macOS build via PyInstaller
 ```
 
 ## Tests

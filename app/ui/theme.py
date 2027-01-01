@@ -452,7 +452,10 @@ def make_placeholder_pixmap(name: str, size: int = 128,
     painter.setBrush(QBrush(QColor(palette["panel2"])))
     painter.drawRoundedRect(4, 4, size - 8, size - 8, 12, 12)
 
-    font = QFont("Segoe UI", max(18, size // 4), QFont.Bold)
+    from app.config import ui_font_family
+
+    family = ui_font_family()
+    font = QFont(family or "DejaVu Sans", max(18, size // 4), QFont.Bold)
     painter.setFont(font)
     painter.setPen(QColor(palette["muted"]))
     painter.drawText(pixmap.rect(), Qt.AlignCenter, letter)

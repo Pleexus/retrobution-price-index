@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# build.sh - produce a frozen Linux/macOS build with PyInstaller.
+# Uses the project venv, so run ./setup.sh first.
+set -euo pipefail
+
+ProjectRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ProjectRoot"
+
+VenvPython="$ProjectRoot/.venv/bin/python"
+if [[ ! -x "$VenvPython" ]]; then
+    echo "Virtual environment not found. Run ./setup.sh first." >&2
+    exit 1
+fi
+
+Version="$("$VenvPython" -c 'from app import __version__; print(__version__)')"
+AppName="Retrobution Price Index"
+
+echo "Building $AppName $Version ..."
+
+# PyInstaller is a build-time dependency and is not needed at runtime.
+"$VenvPython" -m pip install "pyinstaller>=6.0"
+
+rm -rf build dist "$AppName.spec"
+
+"$VenvPython" -m PyInstaller \
+    --noconfirm --clean --windowed \
+    --name "$AppName" \
+    --icon "assets/retrobution_price_index_taros.ico" \
+    --add-data "assets:assets" \
+    --collect-all app \
+    app/main.py
+
+# Bundle data next to the executable so the app can cache and write locally.
+mkdir -p "dist/$AppName/data"
+
+Zip="Retrobution-Price-Index-v${Version}-$(uname -s | tr '[:upper:]' '[:lower:]').zip"
+rm -f "$Zip"
+( cd dist && zip -qr "../$Zip" "$AppName" )
+
+echo "Built: $Zip"

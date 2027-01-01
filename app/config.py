@@ -91,6 +91,34 @@ WINDOW_TITLE = "RETROBUTION PRICE INDEX"
 ORG_NAME = "FusionFallRetrobution"
 APP_SETTINGS_NAME = "InventoryExplorer"
 
+# Interface font. Segoe UI ships with Windows; the others cover macOS and the
+# common Linux desktop fonts. Qt falls back to a default if none are present.
+UI_FONT_FAMILIES = (
+    "Segoe UI",           # Windows
+    "SF Pro Text",        # macOS
+    "Inter", "Inter Phase 2", "Cantarell",
+    "Noto Sans", "DejaVu Sans", "Ubuntu",
+)
+
+
+def ui_font_family() -> str:
+    """Return an interface font available on the current platform.
+
+    Picks the first installed font from :data:`UI_FONT_FAMILIES`. When the
+    platform reports no font list at all (headless or offscreen Qt), the
+    platform default is returned so callers still get a usable family.
+    """
+    from PySide6.QtGui import QFontDatabase
+
+    installed = set(QFontDatabase.families())
+    if not installed:
+        # No font database: trust the platform default instead of guessing.
+        return "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
+    for family in UI_FONT_FAMILIES:
+        if family in installed:
+            return family
+    return next(iter(sorted(installed)))
+
 
 # ---------------------------------------------------------------------------
 # Logging

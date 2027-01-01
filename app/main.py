@@ -25,10 +25,13 @@ def main() -> int:
     if config.APP_ICON_PATH.exists():
         app.setWindowIcon(QIcon(str(config.APP_ICON_PATH)))
     app.setStyle("Fusion")  # consistent base across Windows themes
-    font = app.font()
-    font.setFamily("Segoe UI")
-    font.setPointSize(9)
-    app.setFont(font)
+    # Choose an interface font available on Windows, macOS and Linux.
+    family = config.ui_font_family()
+    if family:
+        font = app.font()
+        font.setFamily(family)
+        font.setPointSize(9)
+        app.setFont(font)
 
     from app.ui.main_window import MainWindow
 
