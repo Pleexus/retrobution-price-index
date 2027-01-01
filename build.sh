@@ -42,12 +42,10 @@ fi
 # Bundle data next to the executable so the app can cache and write locally.
 mkdir -p "dist/$AppName/data"
 
-# macOS downloads get a quarantine attribute; ship a one-click helper and a
-# short instruction file so non-technical users can get past Gatekeeper.
+# macOS downloads get a quarantine attribute; ship brief instructions so
+# users can clear it and open the app.
 if [[ "$(uname -s)" == "Darwin" ]]; then
-    cp "macos/Open Me First.command" "dist/$AppName/"
     cp "macos/README-mac.txt" "dist/$AppName/"
-    chmod +x "dist/$AppName/Open Me First.command"
 fi
 
 Zip="Retrobution-Price-Index-v${Version}-$(uname -s | tr '[:upper:]' '[:lower:]').zip"

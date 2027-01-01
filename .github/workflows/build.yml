@@ -69,10 +69,8 @@ jobs:
             app/main.py
           mkdir -p "dist/Retrobution Price Index/data"
           if [ "$OS_NAME" = "macOS" ]; then
-            # Ship a one-click Gatekeeper helper and brief instructions.
-            cp "macos/Open Me First.command" "dist/Retrobution Price Index/"
+            # Ship brief first-launch instructions for macOS users.
             cp "macos/README-mac.txt" "dist/Retrobution Price Index/"
-            chmod +x "dist/Retrobution Price Index/Open Me First.command"
           fi
           LOWER=$(echo "$OS_NAME" | tr '[:upper:]' '[:lower:]')
           ( cd dist && tar -czf "../Retrobution-Price-Index-v${VERSION}-${LOWER}.tar.gz" \

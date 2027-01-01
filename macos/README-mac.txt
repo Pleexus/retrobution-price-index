@@ -1,19 +1,18 @@
-RETROBUTION PRICE INDEX - macOS
+RETROBUTION PRICE INDEX - opening it on macOS
 
-FIRST LAUNCH (one time only)
+macOS blocks the app on first launch because it is not notarized.
+Do this once, then it opens normally forever:
 
-1. Double-click "Retrobution Price Index".
-   macOS will show "Apple could not verify..." - click "Done".
+1. Open Terminal: press Cmd+Space, type "Terminal", press Enter.
 
-2. Open System Settings > Privacy & Security, scroll down,
-   and click "Open Anyway" next to the message about this app.
+2. Type exactly this, and leave a space at the end:
 
-3. Double-click "Retrobution Price Index" again.
-   It opens normally from now on - no more warnings.
+   xattr -dr com.apple.quarantine 
 
-ALTERNATIVE: double-click "Open Me First.command" (it needs the
-same one-time "Open Anyway" approval, then handles everything
-for you).
+3. Drag the "Retrobution Price Index" folder from Finder into
+   the Terminal window (its path is filled in automatically).
 
-PREFER THE TERMINAL? Run:
-   xattr -dr com.apple.quarantine "/path/to/Retrobution Price Index"
+4. Press Enter.
+
+5. Double-click "Retrobution Price Index" - it opens, and from
+   then on it opens with a normal double-click every time.
