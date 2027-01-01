@@ -17,7 +17,7 @@ locations and full source references. Runs on **Windows, Linux and macOS**.
 Download the zip for your platform from the
 [latest release](https://github.com/Pleexus/retrobution-price-index/releases/latest):
 
-- **Windows** — `Retrobution-Price-Index-v1.2.1-windows.zip`, then run `Retrobution Price Index.exe`
+- **Windows** — `Retrobution-Price-Index-v1.3.0-windows.zip`, then run `Retrobution Price Index.exe`
 - **Linux** — build with `./build.sh` (see below) or run from source
 
 ### From source
