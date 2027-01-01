@@ -211,6 +211,18 @@ class ItemDetailsPanel(QFrame):
             if starters:
                 rows.append(("STARTER DROP",
                              _src_lines(starters, show_area=False), "html"))
+            contents = wiki.get("crate_contents") or []
+            if contents:
+                lines = []
+                for c in contents:
+                    prob = c.get("boy_probability")
+                    line = _icon_html(c.get("icon")) + f"{c.get('name')}"
+                    if prob:
+                        line += f" - {prob * 100:.3f}%"
+                        odds = f" (~1/{round(1 / prob)})"
+                        line += odds
+                    lines.append(line)
+                rows.append(("CRATE DROPS", "<br>".join(lines), "html"))
             crates = wiki.get("crates") or []
             if crates:
                 lines = []

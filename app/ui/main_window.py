@@ -153,7 +153,10 @@ class SyncWorker(QObject):
                 # slow wiki cannot stall the sync (it keeps the cached data).
                 if wiki.needs_refresh():
                     deadline = time.time() + config.WIKI_REFRESH_TIMEOUT_SECONDS
-                    payload = wiki.fetch_wiki_payload(deadline=deadline)
+                    # force_remote is required: fetch_wiki_payload would
+                    # otherwise return the stale cache without ever fetching.
+                    payload = wiki.fetch_wiki_payload(force_remote=True,
+                                                     deadline=deadline)
                     wiki_note = "wiki refreshed"
                 else:
                     payload = wiki.fetch_wiki_payload()

@@ -419,6 +419,16 @@ def _summarize_item(item: Dict[str, Any],
               if isinstance(c, dict)]
     crates = [c for c in crates if c]
 
+    # On a crate itself, "crateDrops" lists the items inside it together with
+    # their odds, which is what the guide shows as "in Knishmas Present".
+    contents = [_summarize_crate(c)
+                for c in detail.get("crateDrops", [])
+                if isinstance(c, dict)]
+    contents = [c for c in contents if c]
+    if contents:
+        contents.sort(key=lambda c: (c.get("boy_probability") or 0.0),
+                      reverse=True)
+
     route_id = item.get("routeId")
     return {
         "wiki_id": item.get("id"),
@@ -433,6 +443,7 @@ def _summarize_item(item: Dict[str, Any],
         "starters": starters,
         "vendors": vendors,
         "crates": crates,
+        "crate_contents": contents,
         "url": _ITEM_PAGE_URL.format(route_id=route_id) if route_id else None,
     }
 
