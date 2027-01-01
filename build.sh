@@ -22,10 +22,19 @@ echo "Building $AppName $Version ..."
 
 rm -rf build dist "$AppName.spec"
 
+# Mirror the CI workflow: prefer a native .icns on macOS; fall back to .ico,
+# then to no icon so the build never fails over a missing icon.
+ICON_ARGS=()
+if [[ "$(uname -s)" == "Darwin" && -f "assets/retrobution_price_index_taros.icns" ]]; then
+    ICON_ARGS=(--icon "assets/retrobution_price_index_taros.icns")
+elif [[ -f "assets/retrobution_price_index_taros.ico" ]]; then
+    ICON_ARGS=(--icon "assets/retrobution_price_index_taros.ico")
+fi
+
 "$VenvPython" -m PyInstaller \
     --noconfirm --clean --windowed \
     --name "$AppName" \
-    --icon "assets/retrobution_price_index_taros.ico" \
+    "${ICON_ARGS[@]+"${ICON_ARGS[@]}"}" \
     --add-data "assets:assets" \
     --collect-all app \
     app/main.py
